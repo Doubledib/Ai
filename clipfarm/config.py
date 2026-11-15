@@ -24,6 +24,7 @@ class Source:
     license_ref: str = ""         # campaign URL / email / contract id proving it
     brand: str = ""               # which brand gets this source's clips
     credit: str = ""              # on-screen credit, e.g. "@streamer"
+    campaign: str = ""            # clipping campaign that pays for this source's clips
 
     def require_license(self) -> None:
         if self.license not in ALLOWED_LICENSES:
@@ -44,16 +45,45 @@ class Brand:
 
 
 @dataclass
+class Campaign:
+    """A pay-per-view clipping campaign (Content Rewards, Vyro, a streamer's Discord...)."""
+    name: str
+    url: str = ""                                 # campaign page; doubles as proof of permission
+    rate_per_1k: float = 1.0                      # $ per 1,000 verified views
+    max_per_clip: float = 0.0                     # payout cap per video (0 = none)
+    min_payout: float = 0.0                       # a clip earns nothing until it clears this
+    fee: float = 0.10                             # marketplace's cut of your payout
+    platforms: list[str] = field(default_factory=list)      # where the campaign counts views
+    required_tags: list[str] = field(default_factory=list)  # hashtags/mentions the brief demands
+
+    def payout(self, views: int) -> float:
+        """Net $ you receive for one clip with this many verified views."""
+        gross = views / 1000 * self.rate_per_1k
+        if self.max_per_clip:
+            gross = min(gross, self.max_per_clip)
+        if gross < self.min_payout:
+            return 0.0
+        return round(gross * (1 - self.fee), 2)
+
+
+@dataclass
 class Config:
     sources: dict[str, Source]
     brands: dict[str, Brand]
+    campaigns: dict[str, Campaign] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
         raw = json.loads(Path(path).read_text())
         sources = {s["name"]: Source(**s) for s in raw.get("sources", [])}
         brands = {b["name"]: Brand(**b) for b in raw.get("brands", [])}
+        campaigns = {c["name"]: Campaign(**c) for c in raw.get("campaigns", [])}
         for s in sources.values():
             if s.brand and s.brand not in brands:
                 raise ValueError(f"source '{s.name}' points at unknown brand '{s.brand}'")
-        return cls(sources, brands)
+            if s.campaign:
+                if s.campaign not in campaigns:
+                    raise ValueError(f"source '{s.name}' points at unknown campaign '{s.campaign}'")
+                s.license = "clipping_program"
+                s.license_ref = s.license_ref or campaigns[s.campaign].url
+        return cls(sources, brands, campaigns)

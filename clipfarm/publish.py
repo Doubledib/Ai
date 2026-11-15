@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from . import db
+from . import campaigns, db
 from .config import Config
 
 
@@ -54,7 +54,11 @@ def run(cfg: Config, con, publishers: dict, now: float | None = None) -> list[di
         brand = cfg.brands.get(clip["brand"])
         if not brand:
             continue
-        for platform, account in brand.accounts.items():
+        src = cfg.sources.get(clip["source"])
+        camp = cfg.campaigns.get(src.campaign) if src else None
+        targets = {p: a for p, a in brand.accounts.items()
+                   if not (camp and camp.platforms) or p in camp.platforms}
+        for platform, account in targets.items():
             pub = publishers.get(platform)
             if pub is None:
                 continue
@@ -67,7 +71,9 @@ def run(cfg: Config, con, publishers: dict, now: float | None = None) -> list[di
             con.execute("INSERT INTO posts VALUES(?,?,?,?,?)", (clip["id"], platform, account, remote, now))
             con.commit()
             done.append({"clip": clip["id"], "platform": platform, "account": account, "id": remote})
+            if camp:
+                campaigns.queue_submission(con, clip["id"], platform, camp.name, remote)
         if all(con.execute("SELECT 1 FROM posts WHERE clip_id=? AND platform=?", (clip["id"], p)).fetchone()
-               for p in brand.accounts if p in publishers):
+               for p in targets if p in publishers):
             db.set_clip_status(con, clip["id"], "published")
     return done

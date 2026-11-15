@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS clips(
 CREATE TABLE IF NOT EXISTS posts(
   clip_id INTEGER, platform TEXT, account TEXT, remote_id TEXT, posted_at REAL,
   UNIQUE(clip_id, platform));
+CREATE TABLE IF NOT EXISTS submissions(
+  id INTEGER PRIMARY KEY, clip_id INTEGER, platform TEXT, campaign TEXT, url TEXT,
+  views INTEGER DEFAULT 0, status TEXT DEFAULT 'to_submit',
+  UNIQUE(clip_id, platform));
 """
 
 

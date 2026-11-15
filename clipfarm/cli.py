@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import db, ingest, pipeline, publish, watch
+from . import campaigns, db, ingest, pipeline, publish, watch
 from .config import Config
 
 
@@ -22,6 +22,11 @@ def main(argv=None) -> None:
         s = sub.add_parser(name); s.add_argument("ids", nargs="+", type=int)
     pb = sub.add_parser("publish", help="post approved clips")
     pb.add_argument("--live", action="store_true", help="really upload (default is dry run)")
+    sub.add_parser("submissions", help="posted links you still need to submit to their campaign")
+    sm = sub.add_parser("submitted", help="mark links as submitted"); sm.add_argument("ids", nargs="+", type=int)
+    vw = sub.add_parser("views", help="record a link's verified view count")
+    vw.add_argument("id", type=int); vw.add_argument("count", type=int)
+    sub.add_parser("earnings", help="estimated payout per campaign")
     a = p.parse_args(argv)
 
     cfg, con = Config.load(a.config), db.connect(a.db)
@@ -48,6 +53,19 @@ def main(argv=None) -> None:
             pubs = {"youtube": publish.YouTube()}   # other platforms: add their official APIs here
         for d in publish.run(cfg, con, pubs):
             print(json.dumps(d))
+    elif a.cmd == "submissions":
+        for r in con.execute("SELECT id,campaign,platform,url FROM submissions WHERE status='to_submit'"):
+            print(json.dumps(dict(r)))
+    elif a.cmd == "submitted":
+        for i in a.ids:
+            con.execute("UPDATE submissions SET status='submitted' WHERE id=?", (i,))
+        con.commit()
+    elif a.cmd == "views":
+        con.execute("UPDATE submissions SET views=? WHERE id=?", (a.count, a.id))
+        con.commit()
+    elif a.cmd == "earnings":
+        for row in campaigns.report(cfg, con):
+            print(json.dumps(row))
 
 
 if __name__ == "__main__":

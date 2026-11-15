@@ -1,16 +1,70 @@
 {
   "brands": [
-    {"name": "viceclips",  "angle": "funniest fails and chaos",        "daily_cap": 4,
-     "accounts": {"youtube": "@viceclips", "tiktok": "@viceclips", "instagram": "@viceclips", "facebook": "viceclips"}},
-    {"name": "leonidarp",  "angle": "best roleplay server moments",    "daily_cap": 4,
-     "accounts": {"youtube": "@leonidarp", "tiktok": "@leonidarp", "instagram": "@leonidarp", "facebook": "leonidarp"}},
-    {"name": "sixstunts",  "angle": "stunts, chases and clean driving", "daily_cap": 4,
-     "accounts": {"youtube": "@sixstunts", "tiktok": "@sixstunts", "instagram": "@sixstunts", "facebook": "sixstunts"}}
+    {
+      "name": "viceclips",
+      "angle": "funniest fails and chaos",
+      "daily_cap": 4,
+      "accounts": {
+        "youtube": "@viceclips",
+        "tiktok": "@viceclips",
+        "instagram": "@viceclips",
+        "facebook": "viceclips"
+      }
+    },
+    {
+      "name": "leonidarp",
+      "angle": "best roleplay server moments",
+      "daily_cap": 4,
+      "accounts": {
+        "youtube": "@leonidarp",
+        "tiktok": "@leonidarp",
+        "instagram": "@leonidarp",
+        "facebook": "leonidarp"
+      }
+    },
+    {
+      "name": "sixstunts",
+      "angle": "stunts, chases and clean driving",
+      "daily_cap": 4,
+      "accounts": {
+        "youtube": "@sixstunts",
+        "tiktok": "@sixstunts",
+        "instagram": "@sixstunts",
+        "facebook": "sixstunts"
+      }
+    }
   ],
   "sources": [
-    {"name": "my-own-gameplay", "license": "own", "brand": "sixstunts", "credit": "@sixstunts"},
-    {"name": "example-streamer", "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
-     "license": "clipping_program", "license_ref": "https://whop.com/<campaign-url>",
-     "brand": "viceclips", "credit": "@examplestreamer"}
+    {
+      "name": "my-own-gameplay",
+      "license": "own",
+      "brand": "sixstunts",
+      "credit": "@sixstunts"
+    },
+    {
+      "name": "example-streamer",
+      "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
+      "brand": "viceclips",
+      "credit": "@examplestreamer",
+      "campaign": "example-streamer-clips"
+    }
+  ],
+  "campaigns": [
+    {
+      "name": "example-streamer-clips",
+      "url": "https://contentrewards.com/discover/<campaign-id>",
+      "rate_per_1k": 1.0,
+      "max_per_clip": 500,
+      "min_payout": 10,
+      "fee": 0.1,
+      "platforms": [
+        "youtube",
+        "tiktok",
+        "instagram"
+      ],
+      "required_tags": [
+        "#examplestreamer"
+      ]
+    }
   ]
 }

@@ -33,6 +33,36 @@ Revenue, in order of importance:
    your own gameplay). Treat as a bonus that arrives after month 3.
 4. **Affiliate / sponsorship** on the brand pages once they have an audience.
 
+### How a clipping campaign works
+
+You are not hired by the streamer and you do not send them clips. You post on **your own
+accounts**, and the campaign pays you for the views those posts get.
+
+1. A streamer or sponsor funds a campaign on a marketplace (Content Rewards, Vyro, ClipAffiliates)
+   with a budget, a rate per 1,000 views, and a brief: which footage, which platforms, required
+   hashtags or mentions, what is banned.
+2. You join (free, usually no follower minimum) and link the social accounts you will post from.
+3. You make clips from the footage the brief allows and post them on your accounts.
+4. You submit each post's link to the campaign. A video can be submitted once.
+5. The marketplace tracks the views. Once a clip has earned the campaign's minimum payout, the
+   campaign owner reviews it and approves or rejects it.
+6. Approved clips are paid per verified view, up to the campaign's per-video cap, minus the
+   marketplace fee (reported as 7-10%), until the budget runs out.
+
+Worked example at $1 per 1,000 views, $500 cap, $10 minimum, 10% fee: 5,000 views pays nothing,
+100,000 views pays $90, 2,000,000 views pays $450.
+
+Consequences for how you run this:
+- Joining the campaign is the permission to use the footage, but only on the platforms and under
+  the rules in its brief. A rejected clip earns nothing however many views it has.
+- Bought or botted views are a permanent ban.
+- Most clips earn little; income comes from the few that take off. Volume and speed matter.
+- Budgets are first come, first served. A campaign can run dry before your views are counted.
+
+In the pipeline, a campaign is an entry in `config/sources.json`. Its clips get the brief's
+required tags, are posted only on the platforms it pays for, and each posted link is queued for
+you to submit. `clipfarm earnings` estimates the payout from the view counts you record.
+
 ### Account structure: 3-4 brands x 4 platforms
 
 This gets you 12-16 accounts without breaking multi-account rules: each brand is a distinct
@@ -92,8 +122,8 @@ OpusClip, Eklipse, StreamLadder, Vizard.
 
 Fully unattended posting is the fastest way to lose the accounts: one bad clip (a slur, a story
 spoiler, a claim from a streamer who did not opt in) costs a strike. The realistic target is
-**20-30 minutes a day**: skim the queue, approve the good ones, and once a week submit view counts
-to campaigns and check for new ones. Everything else runs on its own.
+**20-30 minutes a day**: skim the queue, approve the good ones, paste the new links into their campaigns (marketplaces
+have no submission API for clippers), and once a week check for new campaigns. Everything else runs on its own.
 
 Things only you can do, because they need your identity and signature:
 - create the accounts and the Google Cloud / TikTok / Meta developer apps

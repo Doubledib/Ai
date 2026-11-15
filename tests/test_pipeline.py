@@ -91,3 +91,41 @@ def test_review_gate_caps_and_no_duplicates(env, stream):
     second = publish.run(cfg, con, pubs, now=1_000_000 + 90_000)     # next day: the other clip
     assert len(second) == 2 and {d["clip"] for d in second} != {d["clip"] for d in first}
     assert publish.run(cfg, con, pubs, now=1_000_000 + 200_000) == []  # each clip once per platform
+
+
+def test_campaign_payout_math():
+    from clipfarm.config import Campaign
+    c = Campaign("c", rate_per_1k=1.0, max_per_clip=500, min_payout=10, fee=0.10)
+    assert c.payout(5_000) == 0.0          # $5 gross is under the $10 minimum
+    assert c.payout(100_000) == 90.0       # $100 gross less 10% fee
+    assert c.payout(2_000_000) == 450.0    # capped at $500 gross
+
+
+def test_campaign_clips_are_tagged_restricted_and_tracked(tmp_path, stream):
+    from clipfarm import campaigns
+    cfg_path = tmp_path / "s.json"
+    cfg_path.write_text(json.dumps({
+        "brands": [{"name": "b1", "daily_cap": 5,
+                    "accounts": {"youtube": "@b1", "tiktok": "@b1", "facebook": "b1"}}],
+        "campaigns": [{"name": "camp", "url": "https://example.test/camp", "rate_per_1k": 1.0,
+                       "max_per_clip": 500, "min_payout": 10, "fee": 0.1,
+                       "platforms": ["youtube", "tiktok"], "required_tags": ["#streamer"]}],
+        "sources": [{"name": "partner", "campaign": "camp", "brand": "b1", "credit": "@streamer"}]}))
+    cfg, con = Config.load(cfg_path), db.connect(tmp_path / "t.db")
+    assert cfg.sources["partner"].license == "clipping_program"   # campaign is the licence
+
+    ids = pipeline.process(cfg, con, "partner", stream, "v9", "Heist", out_dir=str(tmp_path), whisper=False)
+    assert all("#streamer" in r["caption"] for r in con.execute("SELECT caption FROM clips"))
+    for i in ids:
+        db.set_clip_status(con, i, "approved")
+    pubs = {p: publish.DryRun(p) for p in ("youtube", "tiktok", "facebook")}
+    posted = publish.run(cfg, con, pubs)
+    assert {d["platform"] for d in posted} == {"youtube", "tiktok"}   # facebook not in campaign
+
+    subs = con.execute("SELECT * FROM submissions").fetchall()
+    assert len(subs) == 4 and all(s["status"] == "to_submit" for s in subs)
+    assert campaigns.report(cfg, con)[0]["est_payout"] == 0           # nothing submitted yet
+    con.execute("UPDATE submissions SET status='submitted', views=100000 WHERE id=1")
+    con.execute("UPDATE submissions SET status='submitted', views=4000 WHERE id=2")
+    r = campaigns.report(cfg, con)[0]
+    assert (r["awaiting_submission"], r["views"], r["est_payout"]) == (2, 104000, 90.0)
