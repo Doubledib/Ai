@@ -19,8 +19,12 @@ static host works, for example GitHub Pages serving this folder.
 
 ## Sensitivity
 
-The microphone runs for the whole session and the last 5 seconds are always held in memory, so
-each saved recording starts 5 seconds before the sound that set it off. **Maximum** saves
+The microphone runs for the whole session and the last few seconds (**Keep before each sound**:
+5, 10 or 20, default 10) are always held in memory, so each saved recording starts that long
+before the sound that set it off, without repeating audio already in the previous recording.
+A sudden sound too short to keep on its own waits up to 30 seconds: if talking follows, the
+recording starts before that sound instead of losing it. Pauses shorter than 8 seconds stay in
+one recording. **Maximum** saves
 anything 4 dB above the room's background, even a single short sound; lower settings need a
 louder, longer sound. While a session runs, the white line on the level bar is the trigger
 point. Insights has a "Was it listening?" card for each night: how long the microphone was

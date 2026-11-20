@@ -154,6 +154,14 @@
         </select>
       </div>
       <div class="row">
+        <label for="leadIn">Keep before each sound</label>
+        <select id="leadIn">
+          <option value="5">5 seconds</option>
+          <option value="10" selected>10 seconds</option>
+          <option value="20">20 seconds</option>
+        </select>
+      </div>
+      <div class="row">
         <label for="stopOn">Stop by itself at</label>
         <span class="inline">
           <input type="time" id="stopAt" value="06:30" aria-label="Stop time">
@@ -257,11 +265,11 @@
 <script>
 "use strict";
 
-const APP_VERSION = "9";
+const APP_VERSION = "10";
 
 // ---- Tuning ----
-const PRE_ROLL_S = 5;        // audio always held in memory, saved in front of each sound
-const HANGOVER_S = 5;        // silence that ends a clip
+const HANGOVER_S = 8;        // silence that ends a clip; shorter pauses stay in one recording
+const HOLD_S = 30;           // how long a too-short sound waits to become the start of the next recording
 const MAX_CLIP_S = 300;
 const WARM_UP_S = 4;
 const ABS_FLOOR_DB = -72;    // below this the microphone is only hearing its own hiss
@@ -364,7 +372,7 @@ const allSessions = () => store("sessions", "readonly", (s) => s.getAll()).catch
 const S = {
   running: false, stream: null, ctx: null, nodes: [], analyser: null, levelBuf: null,
   marginDb: 12, armTime: 0, sessionStart: 0, noiseFloor: -50, loudStreak: 0,
-  preRoll: [], preRollS: 0, clip: null, lastBlock: 0, wakeLock: null,
+  ring: [], ringS: 0, leadInS: 10, lastSavedT: 0, clip: null, held: null, lastBlock: 0, wakeLock: null,
   hiddenAt: 0, pausedMs: 0, saved: 0, stopAt: 0, heardS: 0, peakOver: 0, ignored: 0, events: [], resumeTries: 0, rule: SENSITIVITY[4], ratio: 3, outRate: 16000, watchdog: 0, heartbeat: 0,
 };
 
@@ -373,7 +381,9 @@ async function start() {
   S.rule = SENSITIVITY[S.marginDb] || SENSITIVITY[12];
   S.heardS = 0; S.peakOver = 0; S.ignored = 0; S.events = []; S.resumeTries = 0;
   const delayMin = Number($("delay").value);
-  prefs.set({ s: $("sensitivity").value, d: $("delay").value, stopOn: $("stopOn").checked, stopAt: $("stopAt").value });
+  S.leadInS = Number($("leadIn").value) || 10;
+  S.lastSavedT = 0;
+  prefs.set({ s: $("sensitivity").value, d: $("delay").value, lead: $("leadIn").value, stopOn: $("stopOn").checked, stopAt: $("stopAt").value });
   $("player").pause();
   try {
     await openMic();
@@ -446,12 +456,13 @@ async function openMic() {
   proc.onaudioprocess = (e) => onBlock(e.inputBuffer.getChannelData(0));
   src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
   S.nodes = [src, hp, lp, analyser, proc, mute];
-  S.preRoll = []; S.preRollS = 0;
+  S.ring = []; S.ringS = 0;
   S.lastBlock = Date.now();
 }
 
 function closeMic() {
   finishClip();
+  if (S.held) { S.held = null; S.ignored++; }
   S.nodes.forEach((n) => { try { n.disconnect(); } catch {} });
   if (S.nodes[4]) S.nodes[4].onaudioprocess = null;
   S.nodes = [];
@@ -502,20 +513,44 @@ function onBlock(samples) {
     S.peakOver = Math.max(S.peakOver, db - S.noiseFloor);
   }
 
+  // The last few seconds are always held in memory, recording or not, so whatever sets off a
+  // recording (and whatever came just before it) is never lost, even if an earlier
+  // recording was thrown away as too short.
+  const now = Date.now();
+  S.ring.push({ pcm, s: seconds, t: now });
+  S.ringS += seconds;
+  while (S.ring.length > 1 && S.ringS - S.ring[0].s >= S.leadInS) S.ringS -= S.ring.shift().s;
+
   if (!S.clip) {
     // Follow the room's background level: drop quickly, rise slowly.
     S.noiseFloor += (db - S.noiseFloor) * (db < S.noiseFloor ? 0.2 : 0.005);
-    S.preRoll.push(pcm); S.preRollS += seconds;
-    while (S.preRollS > PRE_ROLL_S && S.preRoll.length > 1) { S.preRoll.shift(); S.preRollS -= seconds; }
     S.loudStreak = loud && armed ? S.loudStreak + 1 : 0;
+    const h = S.held;
+    if (h) {
+      // A sound too short to keep on its own is waiting; keep its recording running quietly.
+      h.chunks.push(pcm); h.seconds += seconds; h.lastT = now;
+      if (now > h.holdUntil) { S.held = null; S.ignored++; }
+    }
     if (S.loudStreak >= S.rule.streak) {
-      S.clip = { start: Date.now() - S.preRollS * 1000, chunks: S.preRoll, seconds: S.preRollS,
-                 loudS: 0, silenceS: 0, peak: -80, rate: S.outRate };
-      S.preRoll = []; S.preRollS = 0; S.loudStreak = 0;
+      if (S.held) {
+        // Talking soon after a sudden short sound: one recording, starting before that sound.
+        S.clip = S.held;
+        S.held = null;
+        S.clip.loudS += S.loudStreak * seconds;
+        S.clip.silenceS = 0;
+        S.clip.peak = Math.max(S.clip.peak, db);
+      } else {
+        // Lead-in: the held seconds, but not audio already saved in the previous recording.
+        const lead = S.ring.filter((b) => b.t > S.lastSavedT);
+        const leadS = lead.reduce((n, b) => n + b.s, 0);
+        S.clip = { start: now - leadS * 1000, chunks: lead.map((b) => b.pcm), seconds: leadS, lastT: now,
+                   loudS: S.loudStreak * seconds, silenceS: 0, peak: db, rate: S.outRate };
+      }
+      S.loudStreak = 0;
     }
   } else {
     const c = S.clip;
-    c.chunks.push(pcm); c.seconds += seconds; c.peak = Math.max(c.peak, db);
+    c.chunks.push(pcm); c.seconds += seconds; c.lastT = now; c.peak = Math.max(c.peak, db);
     if (loud) { c.loudS += seconds; c.silenceS = 0; } else { c.silenceS += seconds; }
     if (c.silenceS >= HANGOVER_S) {
       finishClip();
@@ -542,7 +577,14 @@ function finishClip() {
   const c = S.clip;
   if (!c) return;
   S.clip = null;
-  if (c.loudS < S.rule.minLoudS) { S.ignored++; return; }
+  // Too short to keep on its own. While the night goes on it waits a while: if talking follows,
+  // it becomes the start of that recording; otherwise it is dropped.
+  if (c.loudS < S.rule.minLoudS) {
+    if (S.running && !document.hidden && c.seconds < MAX_CLIP_S) { c.holdUntil = c.lastT + HOLD_S * 1000; S.held = c; }
+    else S.ignored++;
+    return;
+  }
+  S.lastSavedT = c.lastT;
   const record = { id: String(c.start), date: c.start, duration: c.seconds, peakDb: c.peak };
   saveClip(record, encodeWav(c.chunks, c.rate)).then(() => {
     S.saved++;
@@ -855,7 +897,7 @@ function render() {
   $("toggle").textContent = on ? "Stop" : "Start sleep session";
   $("toggle").classList.toggle("stop", on);
   $("meter").hidden = $("meterHint").hidden = $("count").hidden = $("dimBtn").hidden = !on;
-  $("sensitivity").disabled = $("delay").disabled = $("lang").disabled = $("stopOn").disabled = on;
+  $("sensitivity").disabled = $("delay").disabled = $("leadIn").disabled = $("lang").disabled = $("stopOn").disabled = on;
   $("stopAt").disabled = on || !$("stopOn").checked;
   if (!on) {
     $("status").textContent = "Start a session when you go to bed";
@@ -1281,6 +1323,7 @@ function barChart(title, bars, hint) {
   const saved = prefs.get();
   if (saved.s) $("sensitivity").value = saved.s;
   if (saved.d) $("delay").value = saved.d;
+  if (saved.lead) $("leadIn").value = saved.lead;
   if (saved.l) $("lang").value = saved.l;
   if (saved.stopAt) $("stopAt").value = saved.stopAt;
   $("stopOn").checked = !!saved.stopOn;
