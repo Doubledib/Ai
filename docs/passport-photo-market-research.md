@@ -70,9 +70,9 @@ The State Department also says photos should be unedited (no filters) and that s
 | Capture | `<input type=file capture=user>` opens the phone camera; or pick from the library. EXIF orientation applied. |
 | Landmarks | MediaPipe Face Landmarker (478 points + blendshapes), on device |
 | Crown | Walks up the face axis through the MediaPipe selfie segmentation mask; ratio fallback (1.22 × brow-to-chin) |
-| Crop | Head 60%, eyes 62% from bottom, auto-level, clamped so the head never touches the top |
+| Crop | Head 64%, top of hair 9% from the top, eyes kept within 58–66% from the bottom (matches a paid tool's output), auto-level |
 | Manual | Drag, pinch, two-finger twist, arrow-button nudges, straighten slider, brightness and contrast |
-| Background | Optional white replacement with a smoothed mask; face pixels unchanged |
+| Background | Optional white replacement. The model mask is only a trimap; edge pixels are solved from local wall and hair colors (I = aF + (1-a)B) and the wall tint is removed, giving a sharp edge with no halo. Falls back to the model mask where the wall is busy. |
 | Checks | 13 live automatic checks with inch and % readouts, plus 6 self-confirm items (glasses, hat, headphones, 6 months, filters, uniform) |
 | Export | 1200 or 600 px JPEG, quality raised until it's over 54 KB, JFIF density set so it prints at exactly 2 in; 4 × 6 sheet at 300 DPI with 2 or 6 photos |
 | Privacy | Nothing is uploaded; all processing happens in the browser |
