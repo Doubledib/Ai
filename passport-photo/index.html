@@ -188,6 +188,7 @@ td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
           <div class="ctl"><label for="bri">Brightness</label><input id="bri" type="range" min="-40" max="40" step="1" value="0"><output id="briv">0</output></div>
           <div class="ctl"><label for="con">Contrast</label><input id="con" type="range" min="-30" max="30" step="1" value="0"><output id="conv">0</output></div>
           <label class="toggle"><input type="checkbox" id="bg" checked> Replace background with plain white</label>
+          <label class="toggle"><input type="checkbox" id="soft" checked> Soft hair edge</label>
           <label class="toggle"><input type="checkbox" id="al" checked> Auto-brighten a dim photo</label>
         </div>
         <h3>Automatic checks</h3>
@@ -244,7 +245,7 @@ td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const MM=50.8, HEAD_T=0.64, TOP_T=0.09;
 const LM={eyeA:[33,133],eyeB:[362,263],chin:152,brow:10,faceL:234,faceR:454,nose:1};
-const ST={img:null,W:0,H:0,lm:null,faces:0,blend:{},mask:null,maskData:null,crown:null,t:null,autoT:null,rot0:0,bg:true,autoLight:true,gamma:1,bri:0,con:0,digital:1200,per:2,stats:null};
+const ST={img:null,W:0,H:0,lm:null,faces:0,blend:{},mask:null,maskData:null,crown:null,t:null,autoT:null,rot0:0,bg:true,soft:true,autoLight:true,gamma:1,bri:0,con:0,digital:1200,per:2,stats:null};
 const ML={face:null,seg:null,state:'loading',promise:null};
 let DL=null;
 
@@ -463,11 +464,16 @@ function buildMatte(){
         I[i*4]=clamp(wt*(r-(1-a)*Br)*inv+(1-wt)*Fr,0,255);I[i*4+1]=clamp(wt*(g-(1-a)*Bg)*inv+(1-wt)*Fg,0,255);I[i*4+2]=clamp(wt*(b-(1-a)*Bb)*inv+(1-wt)*Fb,0,255);
       }
     }
+    if(a===0&&pb>0.002){const qx=(x+0.5)/Q-0.5,qy=(y+0.5)/Q-0.5;for(let c=0;c<3;c++)I[i*4+c]=bil(F,qw,qh,qx,qy,3,c)}  /* hair colour just outside, so a feathered edge fades hair-to-white, never through the wall */
     I[i*4+3]=Math.round(a*255);
   }
   /* drop isolated specks of wall texture: weak pixels with almost no solid neighbours */
   const A=new Float32Array(N);for(let i=0;i<N;i++)A[i]=I[i*4+3]/255;
-  const Am=boxBlur(A,w,h,2);for(let i=0;i<N;i++)if(A[i]>0&&A[i]<0.75&&Am[i]<0.22)I[i*4+3]=0;
+  const Am=boxBlur(A,w,h,2);for(let i=0;i<N;i++)if(A[i]>0&&A[i]<0.75&&Am[i]<0.22){I[i*4+3]=0;A[i]=0}
+  /* soft hair edge: feather the cut by ~0.25% of the area (smooths flyaway strands like a studio retouch) */
+  /* soft hair edge, inward only: min(alpha, blurred alpha) trims frizzy flyaways and puts a smooth ramp
+     just inside the hair outline, so the edge never grows outward into a dark halo; then a 1 px anti-alias */
+  if(ST.soft){const r=Math.max(1,Math.round(Math.max(w,h)*0.003)),Ab=boxBlur(boxBlur(A,w,h,r),w,h,r);for(let i=0;i<N;i++)Ab[i]=Math.min(A[i],clamp(Ab[i]*1.25,0,1));const As=boxBlur(Ab,w,h,1);for(let i=0;i<N;i++)I[i*4+3]=Math.round(As[i]*255)}
   cx.putImageData(img,0,0);
   ST.cut={canvas:cv,x:x0,y:y0,w:rw,h:rh};
   console.log('matte',w+'x'+h,Math.round(performance.now()-t0)+'ms');
@@ -525,7 +531,7 @@ function adjust(cv){
   const g=ST.autoLight&&ST.gamma<0.99?ST.gamma:1;
   if(!ST.bri&&!ST.con&&g===1)return;
   const x=cv.getContext('2d'),d=x.getImageData(0,0,cv.width,cv.height),p=d.data,b=ST.bri*1.6,c=(100+ST.con*1.5)/100,lut=new Uint8ClampedArray(256);
-  for(let v=0;v<256;v++)lut[v]=clamp((255*Math.pow(v/255,g)-128)*c+128+b,0,255);
+  for(let v=0;v<256;v++){const u=v/255,lift=(Math.pow(u,g)-u)*sstep(0.12,0.4,u);lut[v]=clamp((255*(u+lift)-128)*c+128+b,0,255)}
   for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;p[i]=lut[p[i]];p[i+1]=lut[p[i+1]];p[i+2]=lut[p[i+2]]}
   x.putImageData(d,0,0);
 }
@@ -650,6 +656,7 @@ $('#bri').addEventListener('input',e=>{ST.bri=+e.target.value;$('#briv').textCon
 $('#con').addEventListener('input',e=>{ST.con=+e.target.value;$('#conv').textContent=ST.con;draw()});
 $('#bg').addEventListener('change',e=>{ST.bg=e.target.checked;draw(true)});
 $('#al').addEventListener('change',e=>{ST.autoLight=e.target.checked;draw(true)});
+$('#soft').addEventListener('change',e=>{ST.soft=e.target.checked;try{buildMatte()}catch(err){console.warn(err)}draw(true)});
 $('#auto').addEventListener('click',()=>{autoFit();$('#mode').textContent='Auto-fit';draw(true)});
 addEventListener('resize',()=>{if(ST.img&&!$('#v2').hidden)draw()});
 
