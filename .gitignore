@@ -3,3 +3,4 @@ tokens/
 config/sources.json
 __pycache__/
 .pytest_cache/
+passport-photo/vendor/

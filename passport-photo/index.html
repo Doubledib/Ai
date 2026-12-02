@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#14284b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>US Passport Photo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, calm and exact, like a government form done well
+   IDEA the State Department photo composition template, made live: the 2x2 frame with its head and eye bands
+   PICTURE the 2x2 frame itself, large, with the person's photo inside and the measured bands drawn over it
+   COLOUR white paper, passport navy #14284b stage, pass green, flag red for fails, amber for warnings
+   TYPE Public Sans (the US government's own typeface) 800 + 400
+   LAYOUT phone: title bar, frame, controls, checks in one column; laptop: frame left, checks right */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1424);--ink:light-dark(#0f1a2e,#e8edf6);--mute:light-dark(#53607a,#9aa6bd);--line:light-dark(#d9dee8,#26324a);--panel:light-dark(#f3f5f9,#141d31);--navy:#14284b;--navy2:#1d3866;--ok:light-dark(#167a45,#4cc283);--warn:light-dark(#9a5b00,#f0b443);--bad:light-dark(#c8102e,#ff6b7d);--accent:light-dark(#1d4ed8,#7ea6ff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Public Sans",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{background:var(--navy);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:14px;margin-top:calc(-1*env(safe-area-inset-top,0px))}
+.hrow{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(22px,4vw,30px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+.sub{color:#c9d4ea;font-size:14px}
+.steps{margin-left:auto;display:flex;gap:4px}
+.steps button{background:transparent;border:1px solid #3a5687;color:#c9d4ea;border-radius:999px;padding:6px 12px;font:600 14px "Public Sans",sans-serif;min-height:36px}
+.steps button[aria-current=true]{background:#fff;color:var(--navy);border-color:#fff}
+.steps button:disabled{opacity:.45}
+main{max-width:1180px;margin:0 auto;padding-block:20px 40px}
+section[hidden]{display:none}
+.grid{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.grid{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+h2{font-size:22px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px;font-weight:800}
+h3{font-size:16px;margin:18px 0 8px;font-weight:800}
+p{margin:0 0 12px}
+.muted{color:var(--mute);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 16px "Public Sans",sans-serif;cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.steps button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn.small{min-height:40px;padding:0 12px;font-size:14px;border-radius:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.btn{flex:1 1 160px}
+.spec{background:var(--panel);border-radius:16px;padding:12px}
+.spec svg{width:100%;height:auto;display:block}
+.spec text{font:600 13px "Public Sans",sans-serif;fill:var(--ink)}
+.tips{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.tips li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.tips b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px}
+.status{font-size:14px;color:var(--mute);margin-top:12px;display:flex;align-items:center;gap:8px}
+.bar{flex:0 0 120px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.stagewrap{background:var(--navy);border-radius:18px;padding:14px;position:sticky;top:8px;z-index:2}
+.stage{position:relative;width:100%;max-width:min(100%,62vh);aspect-ratio:1;margin:0 auto;touch-action:none;cursor:grab;background:#fff;box-shadow:0 0 0 1px #0004}
+.stage canvas,.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.stage svg text{font:700 26px "Public Sans",sans-serif;paint-order:stroke;stroke:#fff;stroke-width:6px}
+.verdict{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff;margin-top:10px;font-size:14px;flex-wrap:wrap}
+.verdict strong{font-size:16px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px;background:#ffffff1f}
+.ctrls{display:grid;gap:12px;margin-top:4px}
+.ctl{display:grid;grid-template-columns:96px 1fr 52px;align-items:center;gap:10px;font-size:14px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--navy);height:32px}
+.nudge{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.nudge .btn{padding:0;min-height:44px;font-size:18px}
+.toggle{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}
+.toggle input{width:22px;height:22px;accent-color:var(--navy)}
+.checks{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.checks .v{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}
+.dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}
+.ok .dot{background:var(--ok)}.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}.na .dot{background:var(--line);color:var(--mute)}
+.checks small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.self label{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start;padding:8px 0;font-size:15px;border-bottom:1px solid var(--line)}
+.self input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--navy)}
+.outs{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.outs{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}}
+.card{border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px;align-content:start}
+.card img{width:100%;height:auto;display:block;border:1px solid var(--line);background:#fff;-webkit-touch-callout:default}
+.card .meta{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);font:600 14px "Public Sans",sans-serif;padding:8px 12px;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.note{background:var(--panel);border-radius:12px;padding:12px 14px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
+details{border-top:1px solid var(--line);padding-top:10px;margin-top:16px}
+summary{font-weight:700;cursor:pointer;min-height:36px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="pad">
+  <div class="hrow">
+    <div>
+      <h1>US Passport Photo</h1>
+      <div class="sub">2 × 2 in · made on your phone · photo never leaves your device</div>
+    </div>
+    <nav class="steps" aria-label="Steps">
+      <button id="s1" aria-current="true">1 Photo</button>
+      <button id="s2" disabled>2 Fit</button>
+      <button id="s3" disabled>3 Save</button>
+    </nav>
+  </div>
+</header>
+
+<main class="pad">
+  <!-- STEP 1 -->
+  <section id="v1">
+    <div class="grid">
+      <div class="spec" aria-label="US passport photo composition template">
+        <svg viewBox="0 0 330 240" role="img" aria-label="2 by 2 inch photo; head 1 to 1 3/8 inch; eyes 1 1/8 to 1 3/8 inch from bottom">
+          <rect x="10" y="12" width="210" height="210" fill="#fff" stroke="#14284b" stroke-width="2"/>
+          <rect x="11" y="77" width="208" height="28" fill="#167a45" opacity=".12"/>
+          <path d="M40 222c4-38 34-56 75-60 41 4 71 22 75 60z" fill="#4a5b7c"/>
+          <path d="M98 150h34v18c-6 8-28 8-34 0z" fill="#e2b896"/>
+          <ellipse cx="115" cy="98" rx="45" ry="60" fill="#efc7a5"/>
+          <path d="M70 92c-4-40 18-58 45-58s50 16 45 58c-4-18-12-30-22-34-14 8-38 10-58 6-6 8-9 18-10 28z" fill="#3b2a20"/>
+          <ellipse cx="97" cy="91" rx="6" ry="3.5" fill="#2a2a2a"/><ellipse cx="133" cy="91" rx="6" ry="3.5" fill="#2a2a2a"/>
+          <path d="M106 128q9 5 18 0" stroke="#9a5a48" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M115 98v16" stroke="#c99a7d" stroke-width="2" fill="none"/>
+          <line x1="11" y1="36" x2="219" y2="36" stroke="#14284b" stroke-dasharray="4 4"/>
+          <line x1="11" y1="158" x2="219" y2="158" stroke="#14284b" stroke-dasharray="4 4"/>
+          <path d="M232 36v122M226 36h12M226 158h12" stroke="#14284b" stroke-width="2"/>
+          <text x="244" y="92">Head</text><text x="244" y="108">1 – 1⅜ in</text><text x="244" y="124">25–35 mm</text>
+          <path d="M232 222V91M226 91h12" stroke="#167a45" stroke-width="2" stroke-dasharray="5 3"/>
+          <text x="244" y="186" style="fill:#167a45">Eyes</text><text x="244" y="202" style="fill:#167a45">1⅛ – 1⅜ in</text><text x="244" y="218" style="fill:#167a45">from bottom</text>
+          <path d="M10 232h210M10 227v10M220 227v10" stroke="#14284b" stroke-width="2"/>
+          <rect x="88" y="225" width="54" height="15" fill="var(--panel)"/><text x="115" y="237" text-anchor="middle">2 in</text>
+        </svg>
+      </div>
+      <div>
+        <h2>Take a photo against a plain white wall</h2>
+        <p class="muted">The app finds your face, levels and crops it to the State Department template, whitens the background, and checks it against the rules. You get a digital file for online renewal and a 4 × 6 print sheet.</p>
+        <div class="row" style="margin:16px 0">
+          <label class="btn primary" for="cam">Take photo</label>
+          <label class="btn" for="pick">Choose from photos</label>
+        </div>
+        <input id="cam" type="file" accept="image/*" capture="user" hidden>
+        <input id="pick" type="file" accept="image/*" hidden>
+        <div class="status" id="mlstat"><span class="bar"><i id="mlbar"></i></span><span id="mltxt">Loading face detection…</span></div>
+        <h3>For a photo that passes</h3>
+        <ol class="tips">
+          <li><b>1</b><span>Have someone else hold the phone about 4 ft (1.2 m) away at your eye level. Arm's-length selfies distort the face and are often rejected.</span></li>
+          <li><b>2</b><span>Face a window or soft light. Stand a step away from the wall so no shadow falls behind you.</span></li>
+          <li><b>3</b><span>Glasses off, hats off, hair away from your eyes. Neutral face or a natural smile, both eyes open.</span></li>
+          <li><b>4</b><span>Leave space above your head and include your shoulders. Turn off beauty filters and portrait mode.</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="v2" hidden>
+    <div class="grid">
+      <div>
+        <div class="stagewrap">
+          <div class="stage" id="stage" tabindex="0" aria-label="Photo frame. Drag to move, pinch to zoom, arrow keys to nudge.">
+            <canvas id="cv"></canvas>
+            <svg id="ov" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <div class="verdict"><strong id="verdict">Checking…</strong><span class="pill" id="mode">Auto-fit</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="row" style="margin-bottom:14px">
+          <button class="btn small" id="auto">Auto-fit</button>
+          <label class="btn small" for="pick">New photo</label>
+          <button class="btn small primary" id="go3">Next: save →</button>
+        </div>
+        <div class="ctrls">
+          <div class="nudge" aria-label="Fine adjust">
+            <button class="btn" data-n="up" aria-label="Move up">↑</button>
+            <button class="btn" data-n="down" aria-label="Move down">↓</button>
+            <button class="btn" data-n="left" aria-label="Move left">←</button>
+            <button class="btn" data-n="right" aria-label="Move right">→</button>
+            <button class="btn" data-n="in" aria-label="Zoom in">+</button>
+            <button class="btn" data-n="out" aria-label="Zoom out">−</button>
+          </div>
+          <div class="ctl"><label for="rot">Straighten</label><input id="rot" type="range" min="-15" max="15" step="0.1" value="0"><output id="rotv">0°</output></div>
+          <div class="ctl"><label for="bri">Brightness</label><input id="bri" type="range" min="-40" max="40" step="1" value="0"><output id="briv">0</output></div>
+          <div class="ctl"><label for="con">Contrast</label><input id="con" type="range" min="-30" max="30" step="1" value="0"><output id="conv">0</output></div>
+          <label class="toggle"><input type="checkbox" id="bg" checked> Replace background with plain white</label>
+        </div>
+        <h3>Automatic checks</h3>
+        <ul class="checks" id="checks"></ul>
+        <h3>Confirm yourself</h3>
+        <div class="self" id="self"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="v3" hidden>
+    <div class="outs">
+      <div class="card">
+        <h2>Digital photo</h2>
+        <p class="muted" style="margin:0">For online renewal on travel.state.gov. Square JPEG, 54 KB–10 MB.</p>
+        <div class="seg" role="group" aria-label="Digital size"><button data-d="1200" aria-pressed="true">1200 px</button><button data-d="600" aria-pressed="false">600 px</button></div>
+        <img id="dimg" alt="Digital passport photo">
+        <div class="meta" id="dmeta"></div>
+        <button class="btn primary" id="dsave">Save digital photo</button>
+      </div>
+      <div class="card">
+        <h2>4 × 6 print sheet</h2>
+        <p class="muted" style="margin:0">Order a standard 4 × 6 in print at any photo counter (usually under $1) or print at home at 100% scale. Cut along the gray lines.</p>
+        <div class="seg" role="group" aria-label="Photos per sheet"><button data-p="2" aria-pressed="true">2 photos</button><button data-p="6" aria-pressed="false">6 photos</button></div>
+        <img id="pimg" alt="4 by 6 inch print sheet">
+        <div class="meta" id="pmeta"></div>
+        <button class="btn primary" id="psave">Save print sheet</button>
+      </div>
+    </div>
+    <p class="note" id="savehint" style="margin-top:16px">If saving doesn't start, press and hold an image above and choose Save to Photos.</p>
+    <details>
+      <summary>US passport photo rules this app follows</summary>
+      <table><tbody>
+        <tr><td>Size</td><td>2 × 2 in (51 × 51 mm), color</td></tr>
+        <tr><td>Head</td><td>1 – 1⅜ in (25–35 mm) from chin to top of hair; 50–69% of the frame</td></tr>
+        <tr><td>Eyes</td><td>1⅛ – 1⅜ in (28–35 mm) from the bottom; 56–69% of the frame</td></tr>
+        <tr><td>Background</td><td>Plain white or off-white, no shadows, texture or objects</td></tr>
+        <tr><td>Face</td><td>Full face, facing the camera, neutral expression or natural smile, both eyes open</td></tr>
+        <tr><td>Glasses</td><td>Not allowed (since Nov 2016) unless a signed medical note is included</td></tr>
+        <tr><td>Head covering</td><td>Only for religious or medical reasons, with a signed statement; face fully visible</td></tr>
+        <tr><td>Age</td><td>Taken within the last 6 months</td></tr>
+        <tr><td>Print</td><td>Matte or glossy photo-quality paper, not digitally altered</td></tr>
+        <tr><td>Digital</td><td>JPG, PNG, HEIC or HEIF, 54 KB – 10 MB, square; this app saves sRGB JPEG at 300 DPI print size</td></tr>
+      </tbody></table>
+      <p class="muted" style="margin-top:10px">Source: US Department of State photo requirements. Rules change, so check travel.state.gov before you apply. Background replacement keeps your face untouched; turn it off if your wall is already white.</p>
+    </details>
+  </section>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const MM=50.8, HEAD_T=0.60, EYE_T=0.38;
+const LM={eyeA:[33,133],eyeB:[362,263],chin:152,brow:10,faceL:234,faceR:454,nose:1};
+const ST={img:null,W:0,H:0,lm:null,faces:0,blend:{},mask:null,maskData:null,crown:null,t:null,autoT:null,rot0:0,bg:true,bri:0,con:0,digital:1200,per:2,stats:null};
+const ML={face:null,seg:null,state:'loading',promise:null};
+let DL=null;
+
+/* ---------- utils ---------- */
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const avg=(...ps)=>({x:ps.reduce((a,p)=>a+p.x,0)/ps.length,y:ps.reduce((a,p)=>a+p.y,0)/ps.length});
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lum=(r,g,b)=>0.2126*r+0.7152*g+0.0722*b;
+function toast(msg,ms=3200){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,ms)}
+const abs=u=>new URL(u,location.href).href;
+
+/* ---------- face detection engine (MediaPipe, runs on device) ---------- */
+/* model files carry a .wasm name only so limited static hosts will serve them; they are read as raw bytes */
+const SOURCES=[
+  {lib:'vendor/vision_bundle.mjs',wasm:'vendor/wasm',face:'vendor/face_landmarker.model.wasm',seg:'vendor/selfie_segmenter.model.wasm'},
+  {lib:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',wasm:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+   face:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+   seg:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite'}];
+async function fetchBytes(url,onp){
+  const r=await fetch(abs(url));if(!r.ok)throw new Error(r.status+' '+url);
+  const total=+r.headers.get('content-length')||0;
+  if(!r.body||!r.body.getReader){const b=new Uint8Array(await r.arrayBuffer());onp(b.length,total||b.length);return b}
+  const rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onp(got,total)}
+  const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out;
+}
+function mlStatus(txt,frac){$('#mltxt').textContent=txt;if(frac!=null)$('#mlbar').style.width=Math.round(frac*100)+'%'}
+async function loadML(){
+  for(const src of SOURCES){
+    try{
+      mlStatus('Loading face detection…',0.02);
+      const vision=await import(abs(src.lib));
+      const EST=4.0e6;let a=0,b=0,ta=3.76e6,tb=0.25e6;
+      const upd=()=>mlStatus(`Loading face detection · ${((a+b)/1e6).toFixed(1)} of ${((ta+tb)/1e6).toFixed(1)} MB`,Math.min(.85,(a+b)/(ta+tb)*.85));
+      const [fb,sb]=await Promise.all([fetchBytes(src.face,(g,t)=>{a=g;if(t)ta=t;upd()}),fetchBytes(src.seg,(g,t)=>{b=g;if(t)tb=t;upd()})]);
+      mlStatus('Starting the engine (about 9 MB, once)…',0.9);
+      const fs=await vision.FilesetResolver.forVisionTasks(abs(src.wasm));
+      ML.face=await vision.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:fb,delegate:'CPU'},runningMode:'IMAGE',numFaces:3,outputFaceBlendshapes:true});
+      try{ML.seg=await vision.ImageSegmenter.createFromOptions(fs,{baseOptions:{modelAssetBuffer:sb,delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false})}catch(e){console.warn('segmenter',e)}
+      ML.state='ready';mlStatus('Face detection ready · runs on this device',1);return;
+    }catch(e){console.warn('ML source failed',src.lib,e)}
+  }
+  ML.state='off';mlStatus('Face detection unavailable here: you can still line up the photo by hand.',0);
+}
+ML.promise=loadML();
+(async()=>{try{DL=await window.claude?.use?.('downloads')}catch(e){DL=null}})();
+
+/* ---------- loading a photo ---------- */
+async function readFile(f){
+  let src;
+  try{src=await createImageBitmap(f,{imageOrientation:'from-image'})}
+  catch(e){src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('decode'));i.src=URL.createObjectURL(f)})}
+  const w=src.width||src.naturalWidth,h=src.height||src.naturalHeight,k=Math.min(1,2400/Math.max(w,h));
+  const c=mk(Math.round(w*k),Math.round(h*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);
+  return c;
+}
+async function onFile(e){
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  try{ST.img=await readFile(f)}catch(err){toast('That file could not be opened. Try a JPG or PNG photo.');return}
+  ST.W=ST.img.width;ST.H=ST.img.height;
+  show(2);$('#verdict').textContent=ML.state==='loading'?'Waiting for face detection…':'Finding your face…';
+  await new Promise(r=>setTimeout(r,30));
+  if(ML.state==='loading')await ML.promise;
+  analyze();
+  autoFit();
+  draw(true);
+}
+$('#cam').addEventListener('change',onFile);$('#pick').addEventListener('change',onFile);
+
+function analyze(){
+  ST.lm=null;ST.faces=0;ST.blend={};ST.mask=null;ST.maskData=null;ST.crown=null;
+  if(ML.state!=='ready')return;
+  const c=ST.img;
+  try{
+    const r=ML.face.detect(c);ST.faces=r.faceLandmarks.length;
+    if(ST.faces){
+      let best=0,bi=0;
+      r.faceLandmarks.forEach((f,i)=>{let x0=1,x1=0;for(const p of f){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x)}if(x1-x0>best){best=x1-x0;bi=i}});
+      ST.lm=r.faceLandmarks[bi].map(p=>({x:p.x*c.width,y:p.y*c.height}));
+      (r.faceBlendshapes[bi]?.categories||[]).forEach(k=>ST.blend[k.categoryName]=k.score);
+    }
+  }catch(e){console.warn(e)}
+  if(ML.seg){
+    try{
+      const sr=ML.seg.segment(c),ms=sr.confidenceMasks||[],m=ms[ms.length-1];
+      const mw=m.width,mh=m.height,arr=m.getAsFloat32Array().slice();ms.forEach(x=>x.close&&x.close());
+      if(ST.lm){const p=ST.lm[LM.nose],i=Math.round(p.y/c.height*(mh-1))*mw+Math.round(p.x/c.width*(mw-1));if(arr[i]<0.5)for(let j=0;j<arr.length;j++)arr[j]=1-arr[j]}
+      ST.maskData={w:mw,h:mh,a:arr};ST.mask=maskCanvas(arr,mw,mh);
+    }catch(e){console.warn('segment',e)}
+  }
+  if(ST.lm)ST.crown=findCrown();
+}
+function maskCanvas(a0,w0,h0){
+  /* the model mask is upscaled with hard steps; average it down so the canvas can interpolate a smooth edge back up */
+  const f=Math.max(1,Math.round(Math.max(w0,h0)/384)),w=Math.ceil(w0/f),h=Math.ceil(h0/f),a=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,n=0;for(let yy=y*f;yy<Math.min(h0,y*f+f);yy++)for(let xx=x*f;xx<Math.min(w0,x*f+f);xx++){s+=a0[yy*w0+xx];n++}a[y*w+x]=s/n}
+  const al=new Float32Array(a.length);
+  for(let i=0;i<a.length;i++)al[i]=clamp((a[i]-0.3)/0.4,0,1);
+  const bl=new Float32Array(a.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<w&&yy<h){s+=al[yy*w+xx];n++}}bl[y*w+x]=s/n}
+  const c=mk(w,h),x=c.getContext('2d'),d=x.createImageData(w,h);
+  for(let i=0;i<bl.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=255;d.data[i*4+3]=Math.round(bl[i]*255)}
+  x.putImageData(d,0,0);return c;
+}
+/* top of head including hair: walk up the face axis through the person mask */
+function findCrown(){
+  const L=ST.lm,chin=L[LM.chin],brow=L[LM.brow],fh=Math.hypot(chin.x-brow.x,chin.y-brow.y);
+  const ux=(brow.x-chin.x)/fh,uy=(brow.y-chin.y)/fh;
+  const est={x:chin.x+ux*fh*1.22,y:chin.y+uy*fh*1.22,src:'estimate'};
+  const M=ST.maskData;if(!M)return est;
+  const sx=(M.w-1)/ST.W,sy=(M.h-1)/ST.H,half=Math.hypot(L[LM.faceR].x-L[LM.faceL].x,L[LM.faceR].y-L[LM.faceL].y)*0.22;
+  const at=(x,y)=>{const mx=Math.round(x*sx),my=Math.round(y*sy);if(mx<0||my<0||mx>=M.w||my>=M.h)return -1;return M.a[my*M.w+mx]};
+  let last=fh*1.0;
+  for(let d=fh*1.0;d<fh*1.9;d+=Math.max(1,fh/200)){
+    let on=0,n=0;
+    for(let k=-1;k<=1;k+=0.25){const x=chin.x+ux*d-uy*half*k,y=chin.y+uy*d+ux*half*k,v=at(x,y);if(v<0){n=-1;break}n++;if(v>0.5)on++}
+    if(n<0){return {x:chin.x+ux*d,y:chin.y+uy*d,src:'edge'}}
+    if(on/n<0.25)break;last=d;
+  }
+  if(last<fh*1.05||last>fh*1.8)return est;
+  return {x:chin.x+ux*last,y:chin.y+uy*last,src:'mask'};
+}
+
+/* ---------- geometry: output = translate(o) · rotate(a) · scale(s) · (p - c), in frame fractions ---------- */
+function P(p,t=ST.t){const dx=p.x-t.cx,dy=p.y-t.cy,c=Math.cos(t.a),s=Math.sin(t.a);return{x:t.ox+t.s*(c*dx-s*dy),y:t.oy+t.s*(s*dx+c*dy)}}
+function Pinv(q,t=ST.t){const dx=(q.x-t.ox)/t.s,dy=(q.y-t.oy)/t.s,c=Math.cos(-t.a),s=Math.sin(-t.a);return{x:t.cx+c*dx-s*dy,y:t.cy+s*dx+c*dy}}
+function keyPts(){
+  const L=ST.lm;if(!L)return null;
+  const eA=avg(L[LM.eyeA[0]],L[LM.eyeA[1]]),eB=avg(L[LM.eyeB[0]],L[LM.eyeB[1]]);
+  return{eA,eB,eye:avg(eA,eB),chin:L[LM.chin],crown:ST.crown,fl:L[LM.faceL],fr:L[LM.faceR],nose:L[LM.nose],brow:L[LM.brow]};
+}
+function autoFit(){
+  const k=keyPts();
+  if(!k){const s=1/Math.min(ST.W,ST.H);ST.t={cx:ST.W/2,cy:ST.H*0.45,ox:0.5,oy:0.5,s,a:0};ST.autoT={...ST.t};ST.rot0=0;syncCtl();return}
+  const a=-Math.atan2(k.eB.y-k.eA.y,k.eB.x-k.eA.x);
+  const t={cx:k.eye.x,cy:k.eye.y,ox:0,oy:0,s:1,a};
+  const R=p=>P(p,t);
+  const cr=R(k.crown),ch=R(k.chin),mid=avg(R(k.fl),R(k.fr));
+  t.s=HEAD_T/(ch.y-cr.y);
+  const R2=p=>P(p,t),cr2=R2(k.crown),ch2=R2(k.chin),mid2=avg(R2(k.fl),R2(k.fr));
+  t.ox=0.5-mid2.x;t.oy=EYE_T;
+  const top=t.oy+cr2.y,bot=t.oy+ch2.y;
+  if(top<0.07)t.oy+=0.07-top;
+  if(t.oy+ch2.y>0.94)t.oy-=t.oy+ch2.y-0.94;
+  t.oy=clamp(t.oy,0.33,0.43);
+  ST.t=t;ST.autoT={...t};ST.rot0=a;syncCtl();
+}
+function syncCtl(){const d=(ST.t.a-ST.rot0)*180/Math.PI;$('#rot').value=d.toFixed(1);$('#rotv').textContent=d.toFixed(1)+'°'}
+
+/* ---------- rendering ---------- */
+function applyTf(x,N,t=ST.t){x.setTransform(N,0,0,N,0,0);x.translate(t.ox,t.oy);x.rotate(t.a);x.scale(t.s,t.s);x.translate(-t.cx,-t.cy)}
+function adjust(cv){
+  if(!ST.bri&&!ST.con)return;
+  const x=cv.getContext('2d'),d=x.getImageData(0,0,cv.width,cv.height),p=d.data,b=ST.bri*1.6,c=(100+ST.con*1.5)/100;
+  for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;for(let j=0;j<3;j++)p[i+j]=clamp((p[i+j]-128)*c+128+b,0,255)}
+  x.putImageData(d,0,0);
+}
+function render(N,bg=ST.bg){
+  const out=mk(N,N),o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,N,N);
+  const lay=mk(N,N),l=lay.getContext('2d');l.imageSmoothingQuality='high';
+  applyTf(l,N);l.drawImage(ST.img,0,0);
+  if(bg&&ST.mask){l.globalCompositeOperation='destination-in';l.imageSmoothingQuality='high';l.drawImage(ST.mask,0,0,ST.W,ST.H)}
+  l.setTransform(1,0,0,1,0,0);adjust(lay);o.drawImage(lay,0,0);return out;
+}
+
+/* ---------- measurements and checks ---------- */
+function measure(){
+  const k=keyPts(),t=ST.t;if(!k)return null;
+  const cr=P(k.crown),ch=P(k.chin),e=P(k.eye),eA=P(k.eA),eB=P(k.eB),fl=P(k.fl),fr=P(k.fr),n=P(k.nose);
+  const head=Math.hypot(ch.x-cr.x,ch.y-cr.y),iod=Math.hypot(eB.x-eA.x,eB.y-eA.y);
+  return{cr,ch,e,fl,fr,head,eyeB:1-e.y,cx:(fl.x+fr.x)/2,tilt:Math.atan2(eB.y-eA.y,eB.x-eA.x)*180/Math.PI,
+    yaw:Math.abs((n.x-e.x)/iod),srcHead:head/t.s};
+}
+function coverage(){const cs=ST.bg&&ST.mask?[{x:0,y:1},{x:1,y:1}]:[{x:0,y:0},{x:1,y:0},{x:0,y:1},{x:1,y:1}];for(const q of cs){const p=Pinv(q);if(p.x<-1||p.y<-1||p.x>ST.W+1||p.y>ST.H+1)return false}return true}
+function imageStats(m){
+  const N=240,cv=render(N,false),d=cv.getContext('2d').getImageData(0,0,N,N).data;
+  const out={};
+  if(m){
+    const x0=Math.round(clamp(m.fl.x,0,1)*N),x1=Math.round(clamp(m.fr.x,0,1)*N),y0=Math.round(clamp(m.e.y-0.08,0,1)*N),y1=Math.round(clamp(m.ch.y-0.04,0,1)*N),xm=(x0+x1)>>1;
+    let sl=0,nl=0,sr=0,nr=0;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*N+x)*4,L=lum(d[i],d[i+1],d[i+2]);if(x<xm){sl+=L;nl++}else{sr+=L;nr++}}
+    if(nl&&nr){const a=sl/nl,b=sr/nr;out.face=(a+b)/2;out.even=Math.min(a,b)/Math.max(a,b)}
+  }
+  let s=0,s2=0,ch=0,n=0;const M=ST.maskData;
+  for(let y=0;y<N*0.55;y+=2)for(let x=0;x<N;x+=2){
+    const edge=x<N*0.12||x>N*0.88||y<N*0.06;
+    let isBg=edge;
+    if(M){const p=Pinv({x:x/N,y:y/N}),mx=Math.round(p.x/ST.W*(M.w-1)),my=Math.round(p.y/ST.H*(M.h-1));isBg=mx>=0&&my>=0&&mx<M.w&&my<M.h&&M.a[my*M.w+mx]<0.2}
+    if(!isBg)continue;const i=(y*N+x)*4,L=lum(d[i],d[i+1],d[i+2]);s+=L;s2+=L*L;ch+=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);n++;
+  }
+  if(n){out.bg=s/n;out.bgSd=Math.sqrt(Math.max(0,s2/n-out.bg**2));out.bgChroma=ch/n}
+  return out;
+}
+const fmtIn=f=>(f*2).toFixed(2)+' in';
+function checks(){
+  const m=measure(),S=ST.stats||{},R=[];
+  const add=(st,name,val,help)=>R.push({st,name,val,help});
+  if(ML.state!=='ready'){add('na','Face detection','off','Line up your face with the dashed oval: top of hair on the upper line, chin on the lower line, eyes in the green band.')}
+  else if(!ST.faces)add('bad','Face found','none','No face found. Use a sharper, well-lit photo facing the camera.');
+  else add(ST.faces>1?'warn':'ok','One face',ST.faces>1?ST.faces+' faces':'yes',ST.faces>1?'Only you may appear. Crop out anyone behind you.':'');
+  if(m){
+    const hp=m.head;add(hp>=0.5&&hp<=0.69?'ok':(hp>=0.47&&hp<=0.72?'warn':'bad'),'Head size',`${Math.round(hp*100)}% · ${fmtIn(hp)}`,'Chin to top of hair must be 1 – 1⅜ in (50–69%).'+(ST.crown?.src==='estimate'?' Top of hair was estimated, check the top line.':''));
+    add(m.eyeB>=0.56&&m.eyeB<=0.69?'ok':'bad','Eye height',`${Math.round(m.eyeB*100)}% · ${fmtIn(m.eyeB)}`,'Eyes 1⅛ – 1⅜ in from the bottom (56–69%).');
+    const dx=Math.abs(m.cx-0.5);add(dx<0.03?'ok':dx<0.06?'warn':'bad','Centered',`${(dx*100).toFixed(1)}% off`,'');
+    const tl=Math.abs(m.tilt);add(tl<2?'ok':tl<4?'warn':'bad','Head level',tl.toFixed(1)+'°','');
+    add(m.yaw<0.09?'ok':m.yaw<0.16?'warn':'bad','Facing camera',m.yaw<0.09?'yes':'turned','Look straight into the lens with your whole face square to it.');
+    const bl=Math.max(ST.blend.eyeBlinkLeft||0,ST.blend.eyeBlinkRight||0);add(bl<0.45?'ok':bl<0.6?'warn':'bad','Eyes open',bl<0.45?'yes':'closed?','Both eyes must be open.');
+    const jo=ST.blend.jawOpen||0;add(jo<0.15?'ok':jo<0.3?'warn':'bad','Expression',jo<0.15?'neutral':'mouth open','Neutral expression or a natural smile with mouth closed.');
+    add(m.srcHead>=300?'ok':m.srcHead>=200?'warn':'bad','Sharpness',Math.round(m.srcHead)+' px head','Low resolution. Move the camera closer or use the rear camera.');
+  }
+  if(ST.bg&&ST.mask)add('ok','Background','white','Replaced with plain white. Your face is not changed.');
+  else if(S.bg!=null){const ok=S.bg>205&&S.bgSd<20&&S.bgChroma<24;add(ok?'ok':S.bg>175?'warn':'bad','Background',ok?'plain':'not white','Needs a plain white or off-white wall with no shadows or patterns.')}
+  if(S.even!=null)add(S.even>0.85?'ok':S.even>0.7?'warn':'bad','Even lighting',Math.round(S.even*100)+'%','One side of your face is darker. Face the light source directly.');
+  if(S.face!=null)add(S.face>95&&S.face<215?'ok':'warn','Exposure',S.face<95?'dark':S.face>215?'bright':'good','Use the brightness slider or retake in softer light.');
+  const cov=coverage();add(cov?'ok':(ST.bg&&ST.mask?'warn':'bad'),'Fills frame',cov?'yes':'gaps','Part of the frame is outside your photo. Step back from the camera and retake, or zoom in.');
+  return{R,m};
+}
+function renderChecks(){
+  const {R,m}=checks();
+  $('#checks').innerHTML=R.map(c=>`<li class="${c.st}"><span class="dot">${c.st==='ok'?'✓':c.st==='na'?'–':'!'}</span><span>${c.name}${c.st!=='ok'&&c.help?`<small>${c.help}</small>`:''}</span><span class="v">${c.val}</span></li>`).join('');
+  const bad=R.filter(c=>c.st==='bad').length,warn=R.filter(c=>c.st==='warn').length,ok=R.filter(c=>c.st==='ok').length;
+  $('#verdict').textContent=ML.state!=='ready'?'Align by hand with the guides':bad?`${bad} problem${bad>1?'s':''} to fix`:warn?`${ok} checks pass · ${warn} to review`:`All ${ok} checks pass`;
+  $('#verdict').style.color=bad?'#ffb3bd':warn?'#ffd88a':'#a7f0c6';
+  return m;
+}
+function overlay(m){
+  const col=(ok)=>ok?'#167a45':'#c8102e',g=[];
+  g.push(`<rect x="0" y="310" width="1000" height="130" fill="#167a45" opacity=".10"/>`);
+  g.push(`<line x1="0" y1="310" x2="1000" y2="310" stroke="#167a45" stroke-width="2" stroke-dasharray="10 8" opacity=".7"/><line x1="0" y1="440" x2="1000" y2="440" stroke="#167a45" stroke-width="2" stroke-dasharray="10 8" opacity=".7"/>`);
+  g.push(`<line x1="500" y1="0" x2="500" y2="1000" stroke="#14284b" stroke-width="2" stroke-dasharray="6 10" opacity=".35"/>`);
+  if(!m){g.push(`<ellipse cx="500" cy="420" rx="200" ry="270" fill="none" stroke="#14284b" stroke-width="4" stroke-dasharray="14 10" opacity=".6"/><line x1="250" y1="90" x2="750" y2="90" stroke="#14284b" stroke-width="3" opacity=".6"/><line x1="250" y1="690" x2="750" y2="690" stroke="#14284b" stroke-width="3" opacity=".6"/><text x="760" y="98" fill="#14284b">top of hair</text><text x="760" y="698" fill="#14284b">chin</text><text x="20" y="300" fill="#167a45">eyes</text>`)}
+  else{
+    const ok=m.head>=0.5&&m.head<=0.69,c=col(ok),y0=m.cr.y*1000,y1=m.ch.y*1000;
+    g.push(`<line x1="180" y1="${y0}" x2="820" y2="${y0}" stroke="${c}" stroke-width="3"/><line x1="180" y1="${y1}" x2="820" y2="${y1}" stroke="${c}" stroke-width="3"/>`);
+    g.push(`<path d="M930 ${y0}v${y1-y0}M905 ${y0}h50M905 ${y1}h50" stroke="${c}" stroke-width="5" fill="none"/>`);
+    g.push(`<text x="920" y="${(y0+y1)/2+9}" fill="${c}" text-anchor="end">${fmtIn(m.head)}</text>`);
+    const eo=m.eyeB>=0.56&&m.eyeB<=0.69;g.push(`<circle cx="${m.e.x*1000}" cy="${m.e.y*1000}" r="9" fill="${col(eo)}" stroke="#fff" stroke-width="3"/>`);
+    g.push(`<text x="20" y="300" fill="#167a45">eyes</text>`);
+  }
+  $('#ov').innerHTML=g.join('');
+}
+let raf=0,statT=0;
+function draw(full){
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(()=>{
+    const cv=$('#cv'),r=cv.getBoundingClientRect(),N=Math.max(200,Math.round(r.width*Math.min(2,devicePixelRatio||1)));
+    cv.width=N;cv.height=N;cv.getContext('2d').drawImage(render(N),0,0);
+    const m=renderChecks();overlay(m);
+  });
+  clearTimeout(statT);statT=setTimeout(()=>{ST.stats=imageStats(measure());renderChecks()},full?0:180);
+}
+
+/* ---------- gestures ---------- */
+const stage=$('#stage'),pts=new Map();
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});$('#mode').textContent='Adjusted'});
+stage.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId)||!ST.t)return;
+  const sz=stage.getBoundingClientRect().width,prev=[...pts.values()].map(p=>({...p}));pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const now=[...pts.values()];
+  if(now.length===1){ST.t.ox+=(now[0].x-prev[0].x)/sz;ST.t.oy+=(now[0].y-prev[0].y)/sz}
+  else if(now.length>=2){
+    const d0=Math.hypot(prev[1].x-prev[0].x,prev[1].y-prev[0].y),d1=Math.hypot(now[1].x-now[0].x,now[1].y-now[0].y);
+    if(d0>10)ST.t.s*=d1/d0;
+    const a0=Math.atan2(prev[1].y-prev[0].y,prev[1].x-prev[0].x),a1=Math.atan2(now[1].y-now[0].y,now[1].x-now[0].x);ST.t.a+=a1-a0;syncCtl();
+    ST.t.ox+=((now[0].x+now[1].x)-(prev[0].x+prev[1].x))/2/sz;ST.t.oy+=((now[0].y+now[1].y)-(prev[0].y+prev[1].y))/2/sz;
+  }
+  draw();
+});
+const up=e=>{pts.delete(e.pointerId)};stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{if(!ST.t)return;e.preventDefault();ST.t.s*=Math.exp(-e.deltaY*0.0015);$('#mode').textContent='Adjusted';draw()},{passive:false});
+function nudge(n){const t=ST.t;if(!t)return;const st=0.004;({up:()=>t.oy-=st,down:()=>t.oy+=st,left:()=>t.ox-=st,right:()=>t.ox+=st,in:()=>t.s*=1.01,out:()=>t.s/=1.01})[n]();$('#mode').textContent='Adjusted';draw()}
+$$('[data-n]').forEach(b=>b.addEventListener('click',()=>nudge(b.dataset.n)));
+stage.addEventListener('keydown',e=>{const k={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right','+':'in','=':'in','-':'out'}[e.key];if(k){e.preventDefault();nudge(k)}});
+$('#rot').addEventListener('input',e=>{ST.t.a=ST.rot0+(+e.target.value)*Math.PI/180;$('#rotv').textContent=(+e.target.value).toFixed(1)+'°';$('#mode').textContent='Adjusted';draw()});
+$('#bri').addEventListener('input',e=>{ST.bri=+e.target.value;$('#briv').textContent=ST.bri;draw()});
+$('#con').addEventListener('input',e=>{ST.con=+e.target.value;$('#conv').textContent=ST.con;draw()});
+$('#bg').addEventListener('change',e=>{ST.bg=e.target.checked;draw(true)});
+$('#auto').addEventListener('click',()=>{autoFit();$('#mode').textContent='Auto-fit';draw(true)});
+addEventListener('resize',()=>{if(ST.img&&!$('#v2').hidden)draw()});
+
+/* self checks */
+const SELF=['No glasses (unless you include a medical note)','No hat or head covering (religious or medical exceptions need a signed statement)','No headphones, earbuds or face jewelry hiding your face','Taken within the last 6 months, looks like you today','No filters, beauty mode or portrait blur','Not wearing a uniform or camouflage'];
+$('#self').innerHTML=SELF.map((s,i)=>`<label><input type="checkbox" id="sc${i}"><span>${s}</span></label>`).join('');
+
+/* ---------- export ---------- */
+async function jpeg(cv,q,dpi){
+  const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));const u=new Uint8Array(await b.arrayBuffer());
+  if(u[2]===0xFF&&u[3]===0xE0&&u[6]===0x4A&&u[7]===0x46){u[13]=1;u[14]=dpi>>8;u[15]=dpi&255;u[16]=dpi>>8;u[17]=dpi&255}
+  return new Blob([u],{type:'image/jpeg'});
+}
+const kb=n=>n>=1e6?(n/1e6).toFixed(2)+' MB':Math.round(n/1024)+' KB';
+let OUT={d:null,p:null};
+async function buildDigital(){
+  const N=ST.digital,cv=render(N);let q=0.92,b=await jpeg(cv,q,N/2);
+  while(b.size<54*1024&&q<1){q=Math.min(1,q+0.03);b=await jpeg(cv,q,N/2)}
+  OUT.d=b;const img=$('#dimg');URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);
+  $('#dmeta').textContent=`${N} × ${N} px · JPEG · ${kb(b.size)} · prints at 2 × 2 in`+(b.size<54*1024?' · under 54 KB, choose 1200 px':'');
+}
+async function buildSheet(){
+  const W=1800,H=1200,cv=mk(W,H),x=cv.getContext('2d'),ph=render(600);x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const spots=ST.per===6?[0,1,2].flatMap(i=>[0,1].map(j=>[i*600,j*600])):[[240,250],[960,250]];
+  for(const [px,py] of spots)x.drawImage(ph,px,py);
+  x.strokeStyle='#9aa3b2';x.lineWidth=2;
+  if(ST.per===6){x.beginPath();for(const v of [600,1200]){x.moveTo(v,0);x.lineTo(v,H)}x.moveTo(0,600);x.lineTo(W,600);x.stroke()}
+  else{
+    for(const [px,py] of spots)x.strokeRect(px-1,py-1,602,602);
+    x.fillStyle='#53607a';x.font='600 30px "Public Sans",sans-serif';x.textAlign='center';
+    x.fillText('US passport photo · 2 × 2 in each · print this sheet at 4 × 6 in, 100% scale',W/2,1000);
+    x.fillText('Cut along the gray lines',W/2,1046);
+  }
+  const b=await jpeg(cv,0.95,300);OUT.p=b;const img=$('#pimg');URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);
+  $('#pmeta').textContent=`1800 × 1200 px · 4 × 6 in at 300 DPI · ${ST.per} photos · ${kb(b.size)}`;
+}
+async function save(blob,name){
+  if(!blob)return;
+  if(DL){try{await DL.save({filename:name,data:blob});toast('Saved');return}catch(e){if(e&&e.code==='declined'){toast('Not saved');return}}}
+  const file=new File([blob],name,{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();
+  toast('If nothing downloaded, press and hold the image and choose Save.',4500);
+}
+$('#dsave').addEventListener('click',()=>save(OUT.d,`us-passport-photo-${ST.digital}px.jpg`));
+$('#psave').addEventListener('click',()=>save(OUT.p,`us-passport-photo-4x6-${ST.per}up.jpg`));
+$$('[data-d]').forEach(b=>b.addEventListener('click',()=>{ST.digital=+b.dataset.d;$$('[data-d]').forEach(x=>x.setAttribute('aria-pressed',x===b));buildDigital()}));
+$$('[data-p]').forEach(b=>b.addEventListener('click',()=>{ST.per=+b.dataset.p;$$('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x===b));buildSheet()}));
+
+/* ---------- navigation ---------- */
+function show(n){
+  [1,2,3].forEach(i=>{$('#v'+i).hidden=i!==n;$('#s'+i).setAttribute('aria-current',i===n)});
+  if(ST.img){$('#s2').disabled=false;$('#s3').disabled=false}
+  if(n===2&&ST.t)draw(true);
+  if(n===3){buildDigital();buildSheet()}
+  scrollTo({top:0});
+}
+$('#s1').addEventListener('click',()=>show(1));$('#s2').addEventListener('click',()=>show(2));$('#s3').addEventListener('click',()=>show(3));
+$('#go3').addEventListener('click',()=>{
+  const bad=checks().R.filter(c=>c.st==='bad').length;
+  if(bad)toast(`Saving anyway: ${bad} check${bad>1?'s':''} still failing may get the photo rejected.`,4000);
+  show(3);
+});
+window.__pp={ST,ML,autoFit,measure,checks,render,buildDigital,buildSheet,OUT};
+}
+</script>
+</body>
+</html>
