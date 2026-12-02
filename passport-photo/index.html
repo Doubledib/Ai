@@ -188,6 +188,7 @@ td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
           <div class="ctl"><label for="bri">Brightness</label><input id="bri" type="range" min="-40" max="40" step="1" value="0"><output id="briv">0</output></div>
           <div class="ctl"><label for="con">Contrast</label><input id="con" type="range" min="-30" max="30" step="1" value="0"><output id="conv">0</output></div>
           <label class="toggle"><input type="checkbox" id="bg" checked> Replace background with plain white</label>
+          <label class="toggle"><input type="checkbox" id="al" checked> Auto-brighten a dim photo</label>
         </div>
         <h3>Automatic checks</h3>
         <ul class="checks" id="checks"></ul>
@@ -243,7 +244,7 @@ td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const MM=50.8, HEAD_T=0.64, TOP_T=0.09;
 const LM={eyeA:[33,133],eyeB:[362,263],chin:152,brow:10,faceL:234,faceR:454,nose:1};
-const ST={img:null,W:0,H:0,lm:null,faces:0,blend:{},mask:null,maskData:null,crown:null,t:null,autoT:null,rot0:0,bg:true,bri:0,con:0,digital:1200,per:2,stats:null};
+const ST={img:null,W:0,H:0,lm:null,faces:0,blend:{},mask:null,maskData:null,crown:null,t:null,autoT:null,rot0:0,bg:true,autoLight:true,gamma:1,bri:0,con:0,digital:1200,per:2,stats:null};
 const ML={face:null,seg:null,state:'loading',promise:null};
 let DL=null;
 
@@ -314,7 +315,7 @@ async function onFile(e){
 $('#cam').addEventListener('change',onFile);$('#pick').addEventListener('change',onFile);
 
 function analyze(){
-  ST.lm=null;ST.faces=0;ST.blend={};ST.mask=null;ST.maskData=null;ST.cut=null;ST.confS=null;ST.crown=null;
+  ST.lm=null;ST.faces=0;ST.blend={};ST.mask=null;ST.maskData=null;ST.cut=null;ST.crown=null;ST.gamma=1;
   if(ML.state!=='ready')return;
   const c=ST.img;
   try{
@@ -327,14 +328,51 @@ function analyze(){
     }
   }catch(e){console.warn(e)}
   if(ML.seg){
-    try{
-      const sr=ML.seg.segment(c),ms=sr.confidenceMasks||[],m=ms[ms.length-1];
-      const mw=m.width,mh=m.height,arr=m.getAsFloat32Array().slice();ms.forEach(x=>x.close&&x.close());
-      if(ST.lm){const p=ST.lm[LM.nose],i=Math.round(p.y/c.height*(mh-1))*mw+Math.round(p.x/c.width*(mw-1));if(arr[i]<0.5)for(let j=0;j<arr.length;j++)arr[j]=1-arr[j]}
-      ST.maskData={w:mw,h:mh,a:arr};ST.mask=maskCanvas(arr,mw,mh);
-    }catch(e){console.warn('segment',e)}
+    try{ST.maskData=ST.lm?segmentAroundFace():segSquare(0,0,Math.max(ST.W,ST.H));const M=ST.maskData;ST.mask=maskCanvas(M.a,M.w,M.h)}
+    catch(e){console.warn('segment',e)}
   }
-  if(ST.lm)ST.crown=findCrown();
+  if(ST.lm){ST.crown=findCrown();ST.gamma=faceGamma()}else ST.gamma=1;
+}
+/* The segmentation model always sees a 256 x 256 picture. On a full-body shot the head would be ~50 px
+   of that, too coarse to separate ears and hair from the wall. So we run it twice on square crops:
+   one around the head (head ~160 px of the model's view) and one wider for the shoulders, and blend
+   them into one mask over the area the frame can show. Mask pixel (mx,my) = source (x0+mx/s, y0+my/s). */
+function segSquare(x0,y0,side){
+  const S=256,c=mk(S,S),x=c.getContext('2d');x.fillStyle=ST.fill||'#fff';x.fillRect(0,0,S,S);x.imageSmoothingQuality='high';
+  const sx0=Math.max(0,x0),sy0=Math.max(0,y0),sx1=Math.min(ST.W,x0+side),sy1=Math.min(ST.H,y0+side),k=S/side;
+  if(sx1>sx0&&sy1>sy0)x.drawImage(ST.img,sx0,sy0,sx1-sx0,sy1-sy0,(sx0-x0)*k,(sy0-y0)*k,(sx1-sx0)*k,(sy1-sy0)*k);
+  const sr=ML.seg.segment(c),ms=sr.confidenceMasks||[],m=ms[ms.length-1];
+  const M={w:m.width,h:m.height,a:m.getAsFloat32Array().slice(),x0,y0,s:m.width/side};ms.forEach(q=>q.close&&q.close());
+  if(ST.lm&&maskAt(M,ST.lm[LM.nose].x,ST.lm[LM.nose].y)<0.5)for(let j=0;j<M.a.length;j++)M.a[j]=1-M.a[j];
+  return M;
+}
+function maskAt(M,x,y){
+  const mx=(x-M.x0)*M.s-0.5,my=(y-M.y0)*M.s-0.5;
+  if(mx<-0.5||my<-0.5||mx>M.w-0.5||my>M.h-0.5)return 0;
+  return bil(M.a,M.w,M.h,mx,my);
+}
+function segmentAroundFace(){
+  const L=ST.lm,chin=L[LM.chin],brow=L[LM.brow],fh=Math.hypot(chin.x-brow.x,chin.y-brow.y),hh=fh*1.25;
+  const cx=(L[LM.faceL].x+L[LM.faceR].x)/2,crownY=chin.y-hh;
+  /* fill outside-the-photo padding with the wall colour so the model doesn't see a hard edge */
+  const g=mk(1,1).getContext('2d');g.drawImage(ST.img,0,0,ST.W,Math.max(1,ST.H*0.08),0,0,1,1);const d=g.getImageData(0,0,1,1).data;ST.fill=`rgb(${d[0]},${d[1]},${d[2]})`;
+  const bs=hh*2.9,B=segSquare(cx-bs/2,crownY-hh*0.6,bs);
+  const hs=hh*1.7,H=segSquare(cx-hs/2,crownY-hh*0.3,hs);
+  const R=640,a=new Float32Array(R*R),s=R/bs,fe=hs*0.1;
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const sx=B.x0+(x+0.5)/s,sy=B.y0+(y+0.5)/s;let v=maskAt(B,sx,sy);
+    const dx=Math.min(sx-H.x0,H.x0+hs-sx),dy=Math.min(sy-H.y0,H.y0+hs-sy);
+    if(dx>0&&dy>0){const w=Math.min(1,dx/fe,dy/fe);v=w*maskAt(H,sx,sy)+(1-w)*v}
+    a[y*R+x]=v;
+  }
+  return{w:R,h:R,a,x0:B.x0,y0:B.y0,s};
+}
+/* dim photos: a gentle gamma that lifts the face toward a normal exposure (only ever brightens) */
+function faceGamma(){
+  const L=ST.lm,x0=Math.round(L[LM.faceL].x),x1=Math.round(L[LM.faceR].x),y0=Math.round(avg(L[33],L[263]).y),y1=Math.round(L[LM.chin].y);
+  const w=Math.max(1,x1-x0),h=Math.max(1,y1-y0),c=mk(w,h),x=c.getContext('2d');x.drawImage(ST.img,x0,y0,w,h,0,0,w,h);
+  const p=x.getImageData(0,0,w,h).data;let s=0,n=0;for(let i=0;i<p.length;i+=16){s+=lum(p[i],p[i+1],p[i+2]);n++}
+  const m=clamp(s/n,8,250);return m>=112?1:clamp(Math.log(122/255)/Math.log(m/255),0.6,1);
 }
 function maskCanvas(a0,w0,h0){
   /* the model mask is upscaled with hard steps; average it down so the canvas can interpolate a smooth edge back up */
@@ -356,11 +394,6 @@ function maskCanvas(a0,w0,h0){
    (push-pull fill from the sure regions), then solve I = a*F + (1-a)*B for the coverage a.
    That gives an edge at the photo's own resolution, and lets us subtract the wall tint from
    edge pixels (decontamination) so nothing beige bleeds into the white. */
-function smoothConf(){
-  const M=ST.maskData,f=Math.max(1,Math.round(Math.max(M.w,M.h)/384)),w=Math.ceil(M.w/f),h=Math.ceil(M.h/f),a=new Float32Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,n=0;for(let yy=y*f;yy<Math.min(M.h,y*f+f);yy++)for(let xx=x*f;xx<Math.min(M.w,x*f+f);xx++){s+=M.a[yy*M.w+xx];n++}a[y*w+x]=s/n}
-  return{w,h,a};
-}
 function bil(a,w,h,x,y,ch=1,c=0){
   x=clamp(x,0,w-1);y=clamp(y,0,h-1);const x0=x|0,y0=y|0,x1=Math.min(x0+1,w-1),y1=Math.min(y0+1,h-1),fx=x-x0,fy=y-y0;
   return (a[(y0*w+x0)*ch+c]*(1-fx)+a[(y0*w+x1)*ch+c]*fx)*(1-fy)+(a[(y1*w+x0)*ch+c]*(1-fx)+a[(y1*w+x1)*ch+c]*fx)*fy;
@@ -392,14 +425,14 @@ function pushPull(sum,wt,w,h){
 const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 function buildMatte(){
   if(!ST.maskData||!ST.t)return;
-  const t0=performance.now(),CS=ST.confS||(ST.confS=smoothConf());
+  const t0=performance.now(),M=ST.maskData;
   const fs=1/ST.t.s,cen=Pinv({x:0.5,y:0.5}),side=fs*1.7;
   const x0=Math.max(0,Math.floor(cen.x-side/2)),y0=Math.max(0,Math.floor(cen.y-side/2)),x1=Math.min(ST.W,Math.ceil(cen.x+side/2)),y1=Math.min(ST.H,Math.ceil(cen.y+side/2));
   const rw=x1-x0,rh=y1-y0,k=Math.min(1,1700/Math.max(rw,rh)),w=Math.round(rw*k),h=Math.round(rh*k);
   const cv=mk(w,h),cx=cv.getContext('2d');cx.imageSmoothingQuality='high';cx.drawImage(ST.img,x0,y0,rw,rh,0,0,w,h);
   const img=cx.getImageData(0,0,w,h),I=img.data,N=w*h;
-  const P=new Float32Array(N),sx=CS.w/ST.W,sy=CS.h/ST.H;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++)P[y*w+x]=bil(CS.a,CS.w,CS.h,(x0+(x+0.5)/k)*sx-0.5,(y0+(y+0.5)/k)*sy-0.5);
+  const P=new Float32Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)P[y*w+x]=maskAt(M,x0+(x+0.5)/k,y0+(y+0.5)/k);
   const Pb=boxBlur(P,w,h,Math.max(3,Math.round(Math.max(w,h)*0.008)));
   /* colour models at quarter resolution */
   const Q=4,qw=Math.ceil(w/Q),qh=Math.ceil(h/Q),fS=new Float32Array(qw*qh*3),bS=new Float32Array(qw*qh*3),fW=new Float32Array(qw*qh),bW=new Float32Array(qw*qh),b2=new Float32Array(qw*qh*3);
@@ -448,8 +481,8 @@ function findCrown(){
   const ux=(brow.x-chin.x)/fh,uy=(brow.y-chin.y)/fh;
   const est={x:chin.x+ux*fh*1.22,y:chin.y+uy*fh*1.22,src:'estimate'};
   const M=ST.maskData;if(!M)return est;
-  const sx=(M.w-1)/ST.W,sy=(M.h-1)/ST.H,half=Math.hypot(L[LM.faceR].x-L[LM.faceL].x,L[LM.faceR].y-L[LM.faceL].y)*0.22;
-  const at=(x,y)=>{const mx=Math.round(x*sx),my=Math.round(y*sy);if(mx<0||my<0||mx>=M.w||my>=M.h)return -1;return M.a[my*M.w+mx]};
+  const half=Math.hypot(L[LM.faceR].x-L[LM.faceL].x,L[LM.faceR].y-L[LM.faceL].y)*0.22;
+  const at=(x,y)=>(x<0||y<0||x>=ST.W||y>=ST.H)?-1:maskAt(M,x,y);
   let last=fh*1.0;
   for(let d=fh*1.0;d<fh*1.9;d+=Math.max(1,fh/200)){
     let on=0,n=0;
@@ -489,9 +522,11 @@ function syncCtl(){const d=(ST.t.a-ST.rot0)*180/Math.PI;$('#rot').value=d.toFixe
 /* ---------- rendering ---------- */
 function applyTf(x,N,t=ST.t){x.setTransform(N,0,0,N,0,0);x.translate(t.ox,t.oy);x.rotate(t.a);x.scale(t.s,t.s);x.translate(-t.cx,-t.cy)}
 function adjust(cv){
-  if(!ST.bri&&!ST.con)return;
-  const x=cv.getContext('2d'),d=x.getImageData(0,0,cv.width,cv.height),p=d.data,b=ST.bri*1.6,c=(100+ST.con*1.5)/100;
-  for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;for(let j=0;j<3;j++)p[i+j]=clamp((p[i+j]-128)*c+128+b,0,255)}
+  const g=ST.autoLight&&ST.gamma<0.99?ST.gamma:1;
+  if(!ST.bri&&!ST.con&&g===1)return;
+  const x=cv.getContext('2d'),d=x.getImageData(0,0,cv.width,cv.height),p=d.data,b=ST.bri*1.6,c=(100+ST.con*1.5)/100,lut=new Uint8ClampedArray(256);
+  for(let v=0;v<256;v++)lut[v]=clamp((255*Math.pow(v/255,g)-128)*c+128+b,0,255);
+  for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;p[i]=lut[p[i]];p[i+1]=lut[p[i+1]];p[i+2]=lut[p[i+2]]}
   x.putImageData(d,0,0);
 }
 function render(N,bg=ST.bg){
@@ -499,7 +534,7 @@ function render(N,bg=ST.bg){
   const lay=mk(N,N),l=lay.getContext('2d');l.imageSmoothingQuality='high';
   applyTf(l,N);l.drawImage(ST.img,0,0);
   if(bg&&ST.cut){l.clearRect(-1e5,-1e5,2e5,2e5);const c=ST.cut;l.drawImage(c.canvas,c.x,c.y,c.w,c.h)}
-  else if(bg&&ST.mask){l.globalCompositeOperation='destination-in';l.drawImage(ST.mask,0,0,ST.W,ST.H)}
+  else if(bg&&ST.mask){const M=ST.maskData;l.globalCompositeOperation='destination-in';l.drawImage(ST.mask,M.x0,M.y0,M.w/M.s,M.h/M.s)}
   l.setTransform(1,0,0,1,0,0);adjust(lay);o.drawImage(lay,0,0);return out;
 }
 
@@ -525,7 +560,7 @@ function imageStats(m){
   for(let y=0;y<N*0.55;y+=2)for(let x=0;x<N;x+=2){
     const edge=x<N*0.12||x>N*0.88||y<N*0.06;
     let isBg=edge;
-    if(M){const p=Pinv({x:x/N,y:y/N}),mx=Math.round(p.x/ST.W*(M.w-1)),my=Math.round(p.y/ST.H*(M.h-1));isBg=mx>=0&&my>=0&&mx<M.w&&my<M.h&&M.a[my*M.w+mx]<0.2}
+    if(M){const p=Pinv({x:x/N,y:y/N});isBg=p.x>=0&&p.y>=0&&p.x<ST.W&&p.y<ST.H&&maskAt(M,p.x,p.y)<0.2}
     if(!isBg)continue;const i=(y*N+x)*4,L=lum(d[i],d[i+1],d[i+2]);s+=L;s2+=L*L;ch+=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);n++;
   }
   if(n){out.bg=s/n;out.bgSd=Math.sqrt(Math.max(0,s2/n-out.bg**2));out.bgChroma=ch/n}
@@ -614,6 +649,7 @@ $('#rot').addEventListener('input',e=>{ST.t.a=ST.rot0+(+e.target.value)*Math.PI/
 $('#bri').addEventListener('input',e=>{ST.bri=+e.target.value;$('#briv').textContent=ST.bri;draw()});
 $('#con').addEventListener('input',e=>{ST.con=+e.target.value;$('#conv').textContent=ST.con;draw()});
 $('#bg').addEventListener('change',e=>{ST.bg=e.target.checked;draw(true)});
+$('#al').addEventListener('change',e=>{ST.autoLight=e.target.checked;draw(true)});
 $('#auto').addEventListener('click',()=>{autoFit();$('#mode').textContent='Auto-fit';draw(true)});
 addEventListener('resize',()=>{if(ST.img&&!$('#v2').hidden)draw()});
 
