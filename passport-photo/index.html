@@ -232,7 +232,7 @@ td:first-child{color:var(--mute);white-space:nowrap;padding-right:12px}
         <tr><td>Head covering</td><td>Only for religious or medical reasons, with a signed statement; face fully visible</td></tr>
         <tr><td>Age</td><td>Taken within the last 6 months</td></tr>
         <tr><td>Print</td><td>Matte or glossy photo-quality paper, not digitally altered</td></tr>
-        <tr><td>Digital</td><td>JPG, PNG, HEIC or HEIF, 54 KB – 10 MB, square; this app saves sRGB JPEG at 300 DPI print size</td></tr>
+        <tr><td>Digital</td><td>JPG, PNG, HEIC or HEIF, 54 KB – 10 MB, square; this app saves sRGB JPEG sized to print at exactly 2 × 2 in</td></tr>
       </tbody></table>
       <p class="muted" style="margin-top:10px">Source: US Department of State photo requirements. Rules change, so check travel.state.gov before you apply. Background replacement keeps your face untouched; turn it off if your wall is already white.</p>
     </details>
@@ -316,7 +316,7 @@ async function onFile(e){
 $('#cam').addEventListener('change',onFile);$('#pick').addEventListener('change',onFile);
 
 function analyze(){
-  ST.lm=null;ST.faces=0;ST.blend={};ST.mask=null;ST.maskData=null;ST.cut=null;ST.crown=null;ST.gamma=1;
+  ST.lm=null;ST.faces=0;ST.blend={};ST.mask=null;ST.maskData=null;ST.cut=null;ST.imgData=null;ST.crown=null;ST.gamma=1;
   if(ML.state!=='ready')return;
   const c=ST.img;
   try{
@@ -429,9 +429,10 @@ function buildMatte(){
   const t0=performance.now(),M=ST.maskData;
   const fs=1/ST.t.s,cen=Pinv({x:0.5,y:0.5}),side=fs*1.7;
   const x0=Math.max(0,Math.floor(cen.x-side/2)),y0=Math.max(0,Math.floor(cen.y-side/2)),x1=Math.min(ST.W,Math.ceil(cen.x+side/2)),y1=Math.min(ST.H,Math.ceil(cen.y+side/2));
-  const rw=x1-x0,rh=y1-y0,k=Math.min(1,1700/Math.max(rw,rh)),w=Math.round(rw*k),h=Math.round(rh*k);
+  const rw=x1-x0,rh=y1-y0,k=Math.min(1,1400/Math.max(rw,rh)),w=Math.round(rw*k),h=Math.round(rh*k);
   const cv=mk(w,h),cx=cv.getContext('2d');cx.imageSmoothingQuality='high';cx.drawImage(ST.img,x0,y0,rw,rh,0,0,w,h);
   const img=cx.getImageData(0,0,w,h),I=img.data,N=w*h;
+  denoise(I,w,h);
   const P=new Float32Array(N);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)P[y*w+x]=maskAt(M,x0+(x+0.5)/k,y0+(y+0.5)/k);
   const Pb=boxBlur(P,w,h,Math.max(3,Math.round(Math.max(w,h)*0.008)));
@@ -475,7 +476,7 @@ function buildMatte(){
      just inside the hair outline, so the edge never grows outward into a dark halo; then a 1 px anti-alias */
   if(ST.soft){const r=Math.max(1,Math.round(Math.max(w,h)*0.003)),Ab=boxBlur(boxBlur(A,w,h,r),w,h,r);for(let i=0;i<N;i++)Ab[i]=Math.min(A[i],clamp(Ab[i]*1.25,0,1));const As=boxBlur(Ab,w,h,1);for(let i=0;i<N;i++)I[i*4+3]=Math.round(As[i]*255)}
   cx.putImageData(img,0,0);
-  ST.cut={canvas:cv,x:x0,y:y0,w:rw,h:rh};
+  ST.cut={canvas:cv,x:x0,y:y0,w:rw,h:rh,data:img.data,dw:w,dh:h};
   console.log('matte',w+'x'+h,Math.round(performance.now()-t0)+'ms');
 }
 /* rebuild the cutout if the frame has been moved outside the area it covers */
@@ -525,6 +526,55 @@ function autoFit(){
 }
 function syncCtl(){const d=(ST.t.a-ST.rot0)*180/Math.PI;$('#rot').value=d.toFixed(1);$('#rotv').textContent=d.toFixed(1)+'°'}
 
+
+/* ---------- print quality: denoise, high-quality resampling, light sharpening ---------- */
+/* guided filter (He et al.): edge-preserving smoothing of p, steered by guide G */
+function guided(G,p,w,h,r,eps){
+  const N=w*h,Gp=new Float32Array(N),GG=new Float32Array(N);
+  for(let i=0;i<N;i++){Gp[i]=G[i]*p[i];GG[i]=G[i]*G[i]}
+  const mG=boxBlur(G,w,h,r),mp=boxBlur(p,w,h,r),mGp=boxBlur(Gp,w,h,r),mGG=boxBlur(GG,w,h,r),A=new Float32Array(N),B=new Float32Array(N);
+  for(let i=0;i<N;i++){const a=(mGp[i]-mG[i]*mp[i])/(mGG[i]-mG[i]*mG[i]+eps);A[i]=a;B[i]=mp[i]-a*mG[i]}
+  const mA=boxBlur(A,w,h,r),mB=boxBlur(B,w,h,r),q=new Float32Array(N);
+  for(let i=0;i<N;i++)q[i]=mA[i]*G[i]+mB[i];
+  return q;
+}
+/* phone low-light noise: estimate its level, then remove colour speckle strongly and luma grain gently,
+   both following the photo's edges so hair, lashes and eyes stay crisp */
+function denoise(I,w,h){
+  const N=w*h,Y=new Float32Array(N),U=new Float32Array(N),V=new Float32Array(N);
+  for(let i=0;i<N;i++){const r=I[i*4],g=I[i*4+1],b=I[i*4+2],y=0.299*r+0.587*g+0.114*b;Y[i]=y;U[i]=b-y;V[i]=r-y}
+  const mY=boxBlur(Y,w,h,1),hist=new Uint32Array(64);for(let i=0;i<N;i+=3)hist[Math.min(63,Math.round(Math.abs(Y[i]-mY[i])*4))]++;
+  let acc=0,med=0;const half=Math.ceil(N/3)/2;for(let k=0;k<64;k++){acc+=hist[k];if(acc>=half){med=k/4;break}}
+  const sig=clamp(med*1.6,1.5,12);
+  const Yd=guided(Y,Y,w,h,2,(1.6*sig)**2),Ud=guided(Yd,U,w,h,4,(3*sig)**2),Vd=guided(Yd,V,w,h,4,(3*sig)**2);
+  for(let i=0;i<N;i++){const y=Yd[i],r=Vd[i]+y,b=Ud[i]+y,g=(y-0.299*r-0.114*b)/0.587;I[i*4]=clamp(r,0,255);I[i*4+1]=clamp(g,0,255);I[i*4+2]=clamp(b,0,255)}
+  ST.noise=sig;
+}
+/* Catmull-Rom bicubic warp of an RGBA buffer through the crop transform (premultiplied, so edges stay clean) */
+const cr=x=>{x=Math.abs(x);return x<1?1.5*x*x*x-2.5*x*x+1:x<2?-0.5*x*x*x+2.5*x*x-4*x+2:0};
+function warpHQ(N,S){
+  const out=mk(N,N),o=out.getContext('2d'),od=o.createImageData(N,N),D=od.data,P=S.data,sw=S.dw,sh=S.dh,kx=sw/S.w,ky=sh/S.h,t=ST.t;
+  const c=Math.cos(-t.a),s=Math.sin(-t.a),wx=[0,0,0,0],wy=[0,0,0,0];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const dx=((x+0.5)/N-t.ox)/t.s,dy=((y+0.5)/N-t.oy)/t.s,px=t.cx+c*dx-s*dy,py=t.cy+s*dx+c*dy;
+    const u=(px-S.x)*kx-0.5,v=(py-S.y)*ky-0.5,ix=Math.floor(u),iy=Math.floor(v),fx=u-ix,fy=v-iy;
+    if(ix<-2||iy<-2||ix>sw+1||iy>sh+1)continue;
+    for(let k=0;k<4;k++){wx[k]=cr(fx-k+1);wy[k]=cr(fy-k+1)}
+    let r=0,g=0,b=0,a=0;
+    for(let j=0;j<4;j++){const yy=clamp(iy-1+j,0,sh-1)*sw;for(let k=0;k<4;k++){const q=(yy+clamp(ix-1+k,0,sw-1))*4,w=wx[k]*wy[j],al=P[q+3]*w;r+=P[q]*al;g+=P[q+1]*al;b+=P[q+2]*al;a+=al}}
+    const i=(y*N+x)*4;if(a<=0.5)continue;D[i]=r/a;D[i+1]=g/a;D[i+2]=b/a;D[i+3]=a;
+  }
+  o.putImageData(od,0,0);return out;
+}
+/* gentle unsharp mask with a noise threshold, to restore crispness after enlarging */
+function sharpen(cv,amt){
+  const N=cv.width,x=cv.getContext('2d'),d=x.getImageData(0,0,N,cv.height),p=d.data,n=N*cv.height,Y=new Float32Array(n);
+  for(let i=0;i<n;i++)Y[i]=0.299*p[i*4]+0.587*p[i*4+1]+0.114*p[i*4+2];
+  const B=boxBlur(Y,N,cv.height,1);
+  for(let i=0;i<n;i++){if(!p[i*4+3])continue;let dl=Y[i]-B[i];if(Math.abs(dl)<2)continue;dl*=amt;p[i*4]=clamp(p[i*4]+dl,0,255);p[i*4+1]=clamp(p[i*4+1]+dl,0,255);p[i*4+2]=clamp(p[i*4+2]+dl,0,255)}
+  x.putImageData(d,0,0);
+}
+
 /* ---------- rendering ---------- */
 function applyTf(x,N,t=ST.t){x.setTransform(N,0,0,N,0,0);x.translate(t.ox,t.oy);x.rotate(t.a);x.scale(t.s,t.s);x.translate(-t.cx,-t.cy)}
 function adjust(cv){
@@ -535,8 +585,13 @@ function adjust(cv){
   for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;p[i]=lut[p[i]];p[i+1]=lut[p[i+1]];p[i+2]=lut[p[i+2]]}
   x.putImageData(d,0,0);
 }
-function render(N,bg=ST.bg){
+function render(N,bg=ST.bg,hq=false){
   const out=mk(N,N),o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,N,N);
+  /* exports: when the photo is being enlarged, resample it ourselves (bicubic) instead of the browser's bilinear */
+  let S=null;
+  if(hq&&bg&&ST.cut)S=ST.cut;
+  else if(hq&&!bg){if(!ST.imgData)ST.imgData=ST.img.getContext('2d').getImageData(0,0,ST.W,ST.H).data;S={data:ST.imgData,dw:ST.W,dh:ST.H,x:0,y:0,w:ST.W,h:ST.H}}
+  if(S&&(1/ST.t.s)/N*(S.dw/S.w)<1.1){const lay=warpHQ(N,S);sharpen(lay,0.35);adjust(lay);o.drawImage(lay,0,0);return out}
   const lay=mk(N,N),l=lay.getContext('2d');l.imageSmoothingQuality='high';
   applyTf(l,N);l.drawImage(ST.img,0,0);
   if(bg&&ST.cut){l.clearRect(-1e5,-1e5,2e5,2e5);const c=ST.cut;l.drawImage(c.canvas,c.x,c.y,c.w,c.h)}
@@ -673,25 +728,26 @@ async function jpeg(cv,q,dpi){
 const kb=n=>n>=1e6?(n/1e6).toFixed(2)+' MB':Math.round(n/1024)+' KB';
 let OUT={d:null,p:null};
 async function buildDigital(){
-  const N=ST.digital,cv=render(N);let q=0.92,b=await jpeg(cv,q,N/2);
+  const N=ST.digital,cv=render(N,ST.bg,true);let q=0.95,b=await jpeg(cv,q,N/2);
   while(b.size<54*1024&&q<1){q=Math.min(1,q+0.03);b=await jpeg(cv,q,N/2)}
   OUT.d=b;const img=$('#dimg');URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);
   $('#dmeta').textContent=`${N} × ${N} px · JPEG · ${kb(b.size)} · prints at 2 × 2 in`+(b.size<54*1024?' · under 54 KB, choose 1200 px':'');
 }
 async function buildSheet(){
-  const W=1800,H=1200,cv=mk(W,H),x=cv.getContext('2d'),ph=render(600);x.fillStyle='#fff';x.fillRect(0,0,W,H);
-  const spots=ST.per===6?[0,1,2].flatMap(i=>[0,1].map(j=>[i*600,j*600])):[[240,250],[960,250]];
-  for(const [px,py] of spots)x.drawImage(ph,px,py);
-  x.strokeStyle='#9aa3b2';x.lineWidth=2;
-  if(ST.per===6){x.beginPath();for(const v of [600,1200]){x.moveTo(v,0);x.lineTo(v,H)}x.moveTo(0,600);x.lineTo(W,600);x.stroke()}
+  /* 600 DPI sheet: each 2 x 2 in photo is 1200 px, rendered once with the high-quality path */
+  const D=600,P=2*D,W=6*D,H=4*D,cv=mk(W,H),x=cv.getContext('2d'),ph=render(P,ST.bg,true);x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const spots=ST.per===6?[0,1,2].flatMap(i=>[0,1].map(j=>[i*P,j*P])):[[0.8*D,0.833*D],[3.2*D,0.833*D]];
+  for(const [px,py] of spots)x.drawImage(ph,Math.round(px),Math.round(py));
+  x.strokeStyle='#9aa3b2';x.lineWidth=3;
+  if(ST.per===6){x.beginPath();for(const v of [P,2*P]){x.moveTo(v,0);x.lineTo(v,H)}x.moveTo(0,P);x.lineTo(W,P);x.stroke()}
   else{
-    for(const [px,py] of spots)x.strokeRect(px-1,py-1,602,602);
-    x.fillStyle='#53607a';x.font='600 30px "Public Sans",sans-serif';x.textAlign='center';
-    x.fillText('US passport photo · 2 × 2 in each · print this sheet at 4 × 6 in, 100% scale',W/2,1000);
-    x.fillText('Cut along the gray lines',W/2,1046);
+    for(const [px,py] of spots)x.strokeRect(Math.round(px)-2,Math.round(py)-2,P+4,P+4);
+    x.fillStyle='#53607a';x.font='600 60px "Public Sans",sans-serif';x.textAlign='center';
+    x.fillText('US passport photo · 2 × 2 in each · print this sheet at 4 × 6 in, 100% scale',W/2,2000);
+    x.fillText('Cut along the gray lines',W/2,2092);
   }
-  const b=await jpeg(cv,0.95,300);OUT.p=b;const img=$('#pimg');URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);
-  $('#pmeta').textContent=`1800 × 1200 px · 4 × 6 in at 300 DPI · ${ST.per} photos · ${kb(b.size)}`;
+  const b=await jpeg(cv,0.97,D);OUT.p=b;const img=$('#pimg');URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);
+  $('#pmeta').textContent=`${W} × ${H} px · 4 × 6 in at ${D} DPI · ${ST.per} photos · ${kb(b.size)}`;
 }
 async function save(blob,name){
   if(!blob)return;
