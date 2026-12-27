@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Quiet
 // @description  Social media without the algorithm: following-only feeds, no reels, no shorts, no suggestions.
-// @version      1.2.0
+// @version      1.3.0
 // @author       Adib
 // @match        *://*.instagram.com/*
 // @match        *://*.youtube.com/*
@@ -13,7 +13,7 @@
 // @match        *://*.tiktok.com/*
 // @match        *://doubledib.github.io/*
 // @run-at       document-start
-// @inject-into  content
+// @inject-into  auto
 // @noframes
 // @grant        none
 // @updateURL    https://doubledib.github.io/Ai/quiet/quiet.user.js
@@ -38,7 +38,7 @@
     hideComments: false,        // YouTube: hide comments too
   };
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const root = document.documentElement;
   const host = location.hostname.replace(/^(www|m|mobile|old|web)\./, '');
 
@@ -46,6 +46,42 @@
   if (host.endsWith('github.io')) {
     root.setAttribute('data-quiet-version', VERSION);
     return;
+  }
+
+  // ───────── Instagram: take ads out of the data before the page draws it ─────────
+  // Needs to run inside the page. If Safari only allows the isolated mode, the on-screen rules below still apply.
+  if (host === 'instagram.com') cleanInstagramData();
+
+  function cleanInstagramData() {
+    const FEED = 'xdt_api__v1__feed__timeline__connection';
+    const INJECTED = ['xdt_injected_story_units', 'xdt_injected_reels_units'];
+
+    const isAd = (n) => !!(n.ad || (n.media && (n.media.ad_id || n.media.is_sponsored || n.media.product_type === 'ad')));
+    const isSuggested = (n) => !!(n.suggested_users || n.explore_story);
+    const isReel = (n) => CONFIG.hideReelsFromFriends && !!n.media && n.media.product_type === 'clips';
+
+    function walk(o, depth) {
+      if (!o || typeof o !== 'object' || depth > 16) return;
+      if (Array.isArray(o)) { for (const x of o) walk(x, depth + 1); return; }
+      for (const k of INJECTED) if (o[k] && Array.isArray(o[k].ad_media_items)) o[k].ad_media_items = [];
+      const feed = o[FEED];
+      if (feed && Array.isArray(feed.edges) && feed.edges.length) {
+        const nodes = feed.edges.filter((e) => e && e.node);
+        const keep = feed.edges.filter((e) => !e || !e.node || !(isAd(e.node) || isSuggested(e.node) || isReel(e.node)));
+        // Instagram stops loading after an empty batch, so leave one behind; the page rules hide it.
+        feed.edges = keep.length ? keep : [(nodes.find((e) => !isAd(e.node)) || feed.edges[0])];
+      }
+      for (const k in o) if (o[k] && typeof o[k] === 'object') walk(o[k], depth + 1);
+    }
+    const tidy = (o) => { try { walk(o, 0); } catch (e) { /* leave the data as it was */ } return o; };
+
+    const parse = JSON.parse;
+    JSON.parse = function (text) {
+      const out = parse.apply(this, arguments);
+      return typeof text === 'string' && /xdt_injected_|feed__timeline__connection/.test(text) ? tidy(out) : out;
+    };
+    const json = Response.prototype.json;
+    Response.prototype.json = function () { return json.apply(this, arguments).then(tidy); };
   }
 
   // ───────── Text helpers ─────────
@@ -56,6 +92,11 @@
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       if (labels.has(clean(walk.currentNode.nodeValue).toLowerCase())) return true;
+    }
+    // Labels split into separate letters, or only given to screen readers.
+    for (const x of el.querySelectorAll('span, a, h2, h3, h4, [aria-label]')) {
+      if (labels.has(clean(x.getAttribute('aria-label')).toLowerCase())) return true;
+      if (x.childElementCount && x.textContent.length < 24 && labels.has(clean(x.textContent).toLowerCase())) return true;
     }
     return false;
   }
@@ -93,6 +134,7 @@
         on: (p) => p === '/' && !storiesView(),
         posts: 'article',
         bad: (el) => hasLabel(el, PROMOTED) || hasFollowButton(el) ||
+          !!el.querySelector('a[href*="facebook.com/ads/"], a[href*="/ads/about"]') ||
           (CONFIG.hideReelsFromFriends && !!el.querySelector('a[href*="/reel/"], a[href*="/reels/"]')),
       },
       css: `
@@ -104,13 +146,23 @@
         /* Stories screen: posts keep their space (so Instagram stops loading more) but can't be seen. */
         html[data-quiet-stories] article { visibility: hidden !important; }
         html[data-quiet-stories="locked"], html[data-quiet-stories="locked"] body { overflow: hidden !important; height: 100dvh !important; }
+        main[data-quiet-end] { position: relative !important; }
+        main[data-quiet-end="cut"] { max-height: var(--quiet-end) !important; height: var(--quiet-end) !important; min-height: 0 !important; overflow: clip !important; }
+        main[data-quiet-end="soft"] { padding-bottom: 240px !important; }
+        main[data-quiet-end]::after { content: "You’re all caught up"; position: absolute; left: 0; right: 0; bottom: 0; height: 240px; z-index: 2;
+          display: grid; place-content: start center; padding-top: 56px; box-sizing: border-box; text-align: center;
+          background: var(--quiet-bg, Canvas); color: var(--quiet-ink, CanvasText); font: 600 18px/1.4 -apple-system, system-ui, sans-serif; }
+        #quiet-skip { position: fixed; inset: 0; z-index: 2147483646; display: grid; place-content: center; padding: 32px; text-align: center;
+          background: #10181e; color: #e4ebef; font: 500 17px/1.4 -apple-system, system-ui, sans-serif; }
         #quiet-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 90;
           display: flex; padding: 4px; border-radius: 99px; background: #17242d; box-shadow: 0 2px 12px #0005; }
         #quiet-bar a { padding: 10px 20px; border-radius: 99px; color: #e9edf0; text-decoration: none; font: 600 15px/1.3 -apple-system, system-ui, sans-serif; }
         #quiet-bar a[aria-current] { background: #e9edf0; color: #17242d; }
         html[data-quiet-reel] main a[href*="/reel/"]:has(img) { display: none !important; }
       `,
-      extra(path) { hideSuggestedPeople(path); storiesBar(path); },
+      extra(path) { hideSuggestedPeople(path); storiesBar(path); caughtUp(path); skipStoryAds(path); },
+      // Instagram's feed stops loading if posts have no height, so hidden ones keep a sliver.
+      hideStyle: 'visibility: hidden !important; height: 1px !important; min-height: 1px !important; overflow: hidden !important; margin: 0 !important; padding: 0 !important; border: 0 !important;',
     },
 
     'youtube.com': {
@@ -239,9 +291,10 @@
     .map((s) => `html[data-quiet-feed] ${s.trim()}:not([data-quiet="ok"])`).join(',') : '';
   style.textContent = `
     ${site.css}
-    ${feedSel ? feedSel + '{ display: none !important; }' : ''}
+    ${feedSel ? feedSel + (site.hideStyle ? '{ visibility: hidden !important; }' : '{ display: none !important; }') : ''}
     html[data-quiet-wait] ${site.feed ? site.feed.posts.split(',')[0] : 'quiet-none'} { display: none !important; }
     [data-quiet="hide"] { display: none !important; }
+    ${site.hideStyle ? `article[data-quiet="hide"] { display: block !important; ${site.hideStyle} } article[data-quiet="hide"] * { visibility: hidden !important; }` : ''}
     [data-quiet-blank], [data-quiet-blank] * { visibility: hidden !important; }
     html[data-quiet-viewer] [aria-label*="next reel" i], html[data-quiet-viewer] [aria-label*="previous reel" i] { display: none !important; }
     #quiet-closed { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; gap: 16px;
@@ -473,6 +526,122 @@
     [...bar.children].forEach((a, i) => a.toggleAttribute('aria-current', (i === 0) === stories));
   }
 
+  // ───────── Instagram "You're all caught up" ─────────
+  // Ends the page where Instagram's own marker sits, so the suggestions after it are never reached or loaded.
+  const END = new Set(["you're all caught up", "you\u2019re all caught up", "you've completely caught up",
+    "you\u2019ve completely caught up", 'suggested posts']);
+  let idle = null; // { last, since } while nothing new is loading
+
+  function caughtUp(path) {
+    const main = document.querySelector('main');
+    if (!main) return;
+    const clear = () => { main.removeAttribute('data-quiet-end'); main.style.removeProperty('--quiet-end'); idle = null; };
+    const articles = path === '/' && !storiesView() ? main.querySelectorAll('article') : [];
+    if (!articles.length) { if (main.hasAttribute('data-quiet-end')) clear(); return; }
+
+    let mark = [...main.querySelectorAll('img[src*="illo-confirm-refresh"]')].find((x) => !x.closest('article'));
+    if (!mark) {
+      mark = [...main.querySelectorAll('span, h2, h3, h4, div')].find((x) =>
+        x.childElementCount === 0 && END.has(clean(x.textContent).toLowerCase()) && !x.closest('article'));
+    }
+    const paint = () => {
+      const cs = getComputedStyle(document.body);
+      if (!/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor)) main.style.setProperty('--quiet-bg', cs.backgroundColor);
+      main.style.setProperty('--quiet-ink', cs.color);
+    };
+
+    if (mark) {
+      let box = mark;
+      while (box.parentElement && box.parentElement !== main && !box.parentElement.querySelector('article')) box = box.parentElement;
+      const end = Math.round(box.getBoundingClientRect().top - main.getBoundingClientRect().top + 240);
+      if (Math.abs(end - parseFloat(main.style.getPropertyValue('--quiet-end') || 0)) > 4) main.style.setProperty('--quiet-end', end + 'px');
+      if (main.getAttribute('data-quiet-end') !== 'cut') { paint(); main.setAttribute('data-quiet-end', 'cut'); }
+      return;
+    }
+    if (main.getAttribute('data-quiet-end') === 'cut') return; // marker scrolled out of the page's memory
+
+    // No marker: if we're at the bottom and nothing has loaded for a while, that is the end too.
+    const last = articles[articles.length - 1];
+    if (main.getAttribute('data-quiet-end') === 'soft') { if (idle && idle.last !== last) clear(); return; }
+    const loading = [...main.querySelectorAll('[role="progressbar"], [data-visualcompletion="loading-state"]')]
+      .some((x) => !x.closest('article') && x.getBoundingClientRect().height > 0);
+    if (loading || last.getBoundingClientRect().bottom > innerHeight + 100) { idle = null; return; }
+    if (!idle || idle.last !== last) { idle = { last, since: Date.now() }; return; }
+    if (Date.now() - idle.since > 4000) { paint(); main.setAttribute('data-quiet-end', 'soft'); }
+  }
+
+  // ───────── Instagram story ads ─────────
+  // Backup for any ad or suggestion that still gets into the story viewer: cover it, silence it, move on.
+  let firstStory = null; // whose story you opened yourself
+  let skip = null;       // { tries, next, muted }
+
+  function onScreen(el) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) return false;
+    const x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2;
+    const side = innerWidth > 700 ? innerWidth * 0.3 : 0; // wide screens preview the neighbouring stories
+    return x > side && x < innerWidth - side && y > 0 && y < innerHeight;
+  }
+
+  function storyIsAd(who) {
+    for (const el of document.querySelectorAll('span, a, h2, h3, div')) {
+      if (el.textContent.length > 24 || el.closest('#quiet-skip')) continue;
+      if (PROMOTED.has(clean(el.textContent).toLowerCase()) && onScreen(el)) return true;
+    }
+    // Someone you don't follow, appearing after the story you opened.
+    return who !== firstStory && [...document.querySelectorAll('button, [role="button"]')]
+      .some((b) => /^follow$/i.test(clean(b.textContent)) && onScreen(b));
+  }
+
+  function nextStory(attempt) {
+    const arrow = [...document.querySelectorAll('[aria-label="Next" i]')].find((x) => x.getBoundingClientRect().width);
+    if (arrow && attempt % 3 === 0) {
+      (arrow.closest('button, [role="button"]') || arrow).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return;
+    }
+    if (attempt % 3 !== 2) {
+      const x = innerWidth * 0.9, y = innerHeight * 0.45;
+      const el = document.elementsFromPoint(x, y).find((n) => !n.closest('#quiet-skip'));
+      if (el && !el.closest('a[href]')) { // never press the ad's own link
+        const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true };
+        for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+          el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, o));
+        }
+        return;
+      }
+    }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, bubbles: true }));
+  }
+
+  function skipStoryAds(path) {
+    const at = path.match(/^\/stories\/([^/]+)/);
+    let cover = document.getElementById('quiet-skip');
+    if (!at) firstStory = null; else if (!firstStory) firstStory = at[1];
+    if (!at || !storyIsAd(at[1])) {
+      if (skip) for (const v of skip.muted) if (v.isConnected) v.muted = false;
+      skip = null;
+      if (cover) cover.remove();
+      return;
+    }
+    if (!skip) skip = { tries: 0, next: 0, muted: new Set() };
+    if (!cover) {
+      cover = document.createElement('div');
+      cover.id = 'quiet-skip';
+      cover.textContent = 'Skipping an ad';
+      document.body.appendChild(cover);
+    }
+    document.querySelectorAll('video, audio').forEach((v) => { if (!v.muted) { skip.muted.add(v); v.muted = true; } });
+    if (Date.now() < skip.next) return;
+    if (skip.tries >= 9) { // couldn't move on by itself: keep it covered, let your tap through
+      cover.textContent = 'Tap the right side to skip this ad';
+      cover.style.pointerEvents = 'none';
+      return;
+    }
+    nextStory(skip.tries++);
+    setTimeout(safeSweep, 620);
+    skip.next = Date.now() + 600; // long enough for the slide, so a friend's story isn't skipped too
+  }
+
   // ───────── Main loop ─────────
   function route() {
     const url = new URL(location.href);
@@ -528,7 +697,9 @@
   function queue() {
     if (queued) return;
     queued = true;
-    setTimeout(() => { queued = false; safeSweep(); }, 80);
+    const run = () => { queued = false; safeSweep(); };
+    // Stories are checked before the next frame, so an ad doesn't flash up first.
+    if (location.pathname.startsWith('/stories/')) requestAnimationFrame(run); else setTimeout(run, 80);
   }
 
   safeSweep();
