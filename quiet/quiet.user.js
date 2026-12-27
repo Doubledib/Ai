@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Quiet
 // @description  Social media without the algorithm: following-only feeds, no reels, no shorts, no suggestions.
-// @version      1.0.0
+// @version      1.1.0
 // @author       Adib
 // @match        *://*.instagram.com/*
 // @match        *://*.youtube.com/*
@@ -38,7 +38,7 @@
     hideComments: false,        // YouTube: hide comments too
   };
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const root = document.documentElement;
   const host = location.hostname.replace(/^(www|m|mobile|old|web)\./, '');
 
@@ -71,6 +71,10 @@
     'suggested posts', 'suggested', 'recommended for you', 'recommended',
   ]);
 
+  // Anything that marks Instagram's row of stories.
+  const STORIES = 'a[href*="/stories/"], [aria-label^="Story by" i], [aria-label*="story" i][role="button"], ' +
+    '[data-pagelet*="story" i], [role="button"] canvas, button canvas';
+
   // ───────── Per-site rules ─────────
   // redirects: [test(path, url), destination, { soft }]
   //   soft = if the site refuses the destination, carry on with the filtered page.
@@ -80,14 +84,13 @@
     'instagram.com': {
       home: '/?variant=following',
       redirects: [
-        [(p, u) => p === '/' && u.searchParams.get('variant') !== 'following', '/?variant=following', { soft: true }],
         [(p) => /^\/reels\/?$/.test(p), '/?variant=following'],
         [(p) => /^\/[^/]+\/reels\/?$/.test(p), (p) => p.replace(/reels\/?$/, '')],
       ],
       reel: (p) => (p.match(/^\/(?:[^/]+\/)?reels?\/([\w-]+)/) || [])[1],
       dialogReels: (p) => p.startsWith('/direct/'),
       feed: {
-        on: (p) => p === '/',
+        on: (p) => p === '/' && !storiesView(),
         posts: 'article',
         bad: (el) => hasLabel(el, PROMOTED) || hasFollowButton(el) ||
           (CONFIG.hideReelsFromFriends && !!el.querySelector('a[href*="/reel/"], a[href*="/reels/"]')),
@@ -98,9 +101,16 @@
         html[data-quiet-path="/explore/"] main a[href*="/reel/"],
         html[data-quiet-path="/explore"] main a[href*="/p/"],
         html[data-quiet-path="/explore"] main a[href*="/reel/"] { display: none !important; }
+        /* Stories screen: posts keep their space (so Instagram stops loading more) but can't be seen. */
+        html[data-quiet-stories] article { visibility: hidden !important; }
+        html[data-quiet-stories="locked"], html[data-quiet-stories="locked"] body { overflow: hidden !important; height: 100dvh !important; }
+        #quiet-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 90;
+          display: flex; padding: 4px; border-radius: 99px; background: #17242d; box-shadow: 0 2px 12px #0005; }
+        #quiet-bar a { padding: 10px 20px; border-radius: 99px; color: #e9edf0; text-decoration: none; font: 600 15px/1.3 -apple-system, system-ui, sans-serif; }
+        #quiet-bar a[aria-current] { background: #e9edf0; color: #17242d; }
         html[data-quiet-reel] main a[href*="/reel/"]:has(img) { display: none !important; }
       `,
-      extra: hideSuggestedPeople,
+      extra(path) { hideSuggestedPeople(path); storiesBar(path); },
     },
 
     'youtube.com': {
@@ -308,10 +318,62 @@
     for (const el of main.querySelectorAll('span, h2, h3, h4')) {
       if (el.childElementCount || !labels.has(clean(el.textContent).toLowerCase())) continue;
       if (el.closest('article, [data-quiet="hide"]')) continue;
+      // Stop before reaching anything that also holds posts or the stories row.
+      const keep = 'article, ' + STORIES;
       let box = el;
-      while (box.parentElement && box.parentElement !== main && !box.parentElement.querySelector('article')) box = box.parentElement;
-      if (!box.querySelector('article')) box.setAttribute('data-quiet', 'hide');
+      while (box.parentElement && box.parentElement !== main && !box.parentElement.querySelector(keep)) box = box.parentElement;
+      if (!box.querySelector(keep)) box.setAttribute('data-quiet', 'hide');
     }
+  }
+
+  // ───────── Instagram stories ─────────
+  // Instagram's home has stories but ranked posts; its Following page has the right posts.
+  // So home shows only stories, and a small bar switches between the two.
+  const wantPosts = 'quiet-want-posts';
+  let postsHere = false; // Instagram dropped "variant=following" from the address
+
+  function storiesView() {
+    if (location.pathname !== '/') return false;
+    if (new URLSearchParams(location.search).get('variant') === 'following') return false;
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(wantPosts) || 0) < 15000) postsHere = true;
+    } catch (e) { /* storage unavailable */ }
+    return !postsHere;
+  }
+
+  function storiesBar(path) {
+    const stories = storiesView();
+    const main = document.querySelector('main');
+    const ready = !!main && !!main.querySelector('article, ' + STORIES) && !document.querySelector('input[type="password"]');
+    if (stories) root.setAttribute('data-quiet-stories', ready && main.querySelector('article') ? 'locked' : 'on');
+    else root.removeAttribute('data-quiet-stories');
+
+    let bar = document.getElementById('quiet-bar');
+    // No bar needed if Instagram already shows stories above the Following posts.
+    const wanted = path === '/' && ready && (stories || !main.querySelector(STORIES)) && !document.querySelector('[role="dialog"]');
+    if (!wanted) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('nav');
+      bar.id = 'quiet-bar';
+      bar.setAttribute('aria-label', 'Quiet');
+      for (const [name, href] of [['Stories', '/'], ['Posts', '/?variant=following']]) {
+        const a = document.createElement('a');
+        a.textContent = name;
+        a.href = href;
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            if (name === 'Posts') sessionStorage.setItem(wantPosts, Date.now());
+            else sessionStorage.removeItem(wantPosts);
+          } catch (err) { /* storage unavailable */ }
+          location.assign(href);
+        });
+        bar.appendChild(a);
+      }
+      document.body.appendChild(bar);
+    }
+    [...bar.children].forEach((a, i) => a.toggleAttribute('aria-current', (i === 0) === stories));
   }
 
   // ───────── Main loop ─────────
@@ -338,6 +400,7 @@
 
     root.setAttribute('data-quiet-path', path);
     root.toggleAttribute('data-quiet-reel', !!id);
+    if (key === 'instagram.com' && !root.hasAttribute('data-quiet-stories') && storiesView()) root.setAttribute('data-quiet-stories', 'on');
     root.toggleAttribute('data-quiet-feed', !!(site.feed && site.feed.on(path)));
     return { path, id };
   }

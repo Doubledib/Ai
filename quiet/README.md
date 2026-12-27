@@ -25,7 +25,7 @@ offers the new version. Labels such as "Suggested for you" are matched in Englis
 
 | Site | Home becomes | Removed |
 |---|---|---|
-| Instagram | Following feed | Reels, suggested posts and people, ads, Explore grid |
+| Instagram | Stories, with a switch to the Following feed | Reels, suggested posts and people, ads, Explore grid |
 | YouTube | Subscriptions | Shorts, related videos, end screens, autoplay |
 | Reddit | Newest from your communities | Popular, All, Explore, recommendations, ads |
 | LinkedIn | Feed, filtered | Suggested, promoted, "X likes this", people you don't follow |
