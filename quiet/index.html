@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiet</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<meta name="theme-color" content="#e9edf0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10181e" media="(prefers-color-scheme: dark)">
+<style>
+:root { --bg:#e9edf0; --ink:#17242d; --soft:#51626e; --line:#c6d0d7; --field:#fff; --accent:#0b5c66; --on:#fff; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#10181e; --ink:#e4ebef; --soft:#9bacb7; --line:#2b3942; --field:#1a252d; --accent:#7cc7cf; --on:#0d1a1f; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.45 -apple-system, system-ui, sans-serif;
+  padding: max(28px, env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom)); }
+main { max-width: 520px; margin: 0 auto; }
+h1 { font-size: 30px; line-height:1.15; letter-spacing:-.02em; margin: 0 0 20px; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0 0 6px; }
+[hidden] { display:none !important; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.search { display:flex; gap:8px; }
+.search input { flex:1; min-width:0; font:inherit; color:inherit; padding:13px 14px; border:1px solid var(--line); border-radius:12px; background:var(--field); }
+button { font:inherit; font-weight:600; border:0; border-radius:12px; padding:12px 18px; background:var(--accent); color:var(--on); }
+fieldset { border:0; margin:12px 0 32px; padding:0; display:flex; flex-wrap:wrap; gap:8px; }
+fieldset label { position:relative; }
+fieldset input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; }
+fieldset span { display:block; padding:9px 14px; border-radius:99px; border:1px solid var(--line); font-size:15px; }
+fieldset input:checked + span { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+fieldset input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
+.sites { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+.sites li { border-bottom:1px solid var(--line); padding:14px 0 8px; }
+.sites strong { display:block; font-size:19px; }
+.sites a { display:inline-block; padding:10px 0; margin-right:22px; text-decoration:none; font-weight:500; }
+.note { background:var(--field); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:28px; }
+.note p { margin:0 0 10px; }
+.note ol { margin:0; padding-left:22px; }
+.note li { margin: 0 0 14px; }
+.get { display:inline-block; margin-top:6px; padding:10px 16px; border-radius:12px; background:var(--accent); color:var(--on); font-weight:600; text-decoration:none; }
+.foot { margin-top:22px; color:var(--soft); font-size:15px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="webapp" class="note" hidden>
+    <h2>This icon can't run the filter</h2>
+    <p>Safari extensions only work in Safari itself. Remove this icon, open this page in Safari, and add it again with <b>Open as Web App</b> switched off.</p>
+  </section>
+
+  <section id="setup" class="note" hidden>
+    <h2>Turn on the filter</h2>
+    <p>The sites below stay locked until it is running.</p>
+    <ol>
+      <li>Install the free Userscripts app, then open it once.<br><a class="get" href="https://apps.apple.com/us/app/userscripts/id1463298887">Get Userscripts</a></li>
+      <li>In Settings, go to Apps, Safari, Extensions, Userscripts. Turn it on and set every website to <b>Allow</b>.</li>
+      <li>Open the filter below. In Safari's page menu, tap Userscripts, then install.<br><a class="get" href="quiet.user.js">Open the filter</a></li>
+      <li>Come back here and reload. This box disappears.</li>
+    </ol>
+  </section>
+
+  <div id="home">
+    <h1>What are you here for?</h1>
+    <form id="search">
+      <div class="search">
+        <input id="q" type="search" aria-label="Search" placeholder="Search for something" autocomplete="off" required>
+        <button>Search</button>
+      </div>
+      <fieldset aria-label="Where to search" id="where"></fieldset>
+    </form>
+    <ul class="sites" id="sites"></ul>
+    <p class="foot" id="foot"></p>
+  </div>
+</main>
+<script>
+const SITES = [
+  { name: 'Instagram', search: 'https://www.instagram.com/explore/search/keyword/?q=',
+    links: [['Following', 'https://www.instagram.com/?variant=following'], ['Messages', 'https://www.instagram.com/direct/inbox/']] },
+  { name: 'YouTube', search: 'https://m.youtube.com/results?search_query=',
+    links: [['Subscriptions', 'https://m.youtube.com/feed/subscriptions'], ['Library', 'https://m.youtube.com/feed/library']] },
+  { name: 'Reddit', search: 'https://www.reddit.com/search/?q=',
+    links: [['My communities', 'https://www.reddit.com/new/?feed=home'], ['Notifications', 'https://www.reddit.com/notifications']] },
+  { name: 'LinkedIn', search: 'https://www.linkedin.com/search/results/all/?keywords=',
+    links: [['Feed', 'https://www.linkedin.com/feed/'], ['Messages', 'https://www.linkedin.com/messaging/'], ['Jobs', 'https://www.linkedin.com/jobs/']] },
+  { name: 'X', search: 'https://x.com/search?f=live&q=',
+    links: [['Following', 'https://x.com/home'], ['Messages', 'https://x.com/messages']] },
+  { name: 'Facebook', search: 'https://www.facebook.com/search/top?q=',
+    links: [['Latest', 'https://www.facebook.com/?filter=all&sk=h_chr']] },
+];
+const $ = (id) => document.getElementById(id);
+const active = () => document.documentElement.getAttribute('data-quiet-version');
+
+SITES.forEach((s, i) => {
+  const label = document.createElement('label');
+  label.innerHTML = `<input type="radio" name="site" value="${i}" ${i ? '' : 'checked'}><span>${s.name}</span>`;
+  $('where').append(label);
+  const li = document.createElement('li');
+  li.innerHTML = `<strong>${s.name}</strong>` + s.links.map(([t, u]) => `<a href="${u.replace(/&/g, '&amp;')}">${t}</a>`).join('');
+  $('sites').append(li);
+});
+
+function showSetup() { $('setup').hidden = false; $('setup').scrollIntoView({ behavior: 'smooth' }); }
+
+// Without the filter these links would open the ordinary sites, so they stay locked.
+$('sites').addEventListener('click', (e) => { if (e.target.closest('a') && !active()) { e.preventDefault(); showSetup(); } });
+$('search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!active()) return showSetup();
+  const site = SITES[new FormData(e.target).get('site')];
+  location.href = site.search + encodeURIComponent($('q').value.trim());
+});
+
+function check() {
+  const on = active();
+  const webapp = navigator.standalone === true && !on;
+  $('webapp').hidden = !webapp;
+  $('setup').hidden = !!on || webapp;
+  $('foot').textContent = on ? 'Filter on, version ' + on : 'Filter off';
+}
+setTimeout(check, 400);
+setTimeout(check, 2000);
+addEventListener('pageshow', () => setTimeout(check, 400));
+
+// Tell you when a newer filter is on GitHub than the one on this phone.
+setTimeout(async () => {
+  if (!active()) return;
+  try {
+    const text = await (await fetch('quiet.user.js', { cache: 'no-store' })).text();
+    const latest = (text.match(/@version\s+(\S+)/) || [])[1];
+    if (latest && latest !== active()) $('foot').innerHTML = `Version ${active()} is on this phone. <a href="quiet.user.js">Install ${latest}</a>`;
+  } catch (e) { /* offline */ }
+}, 2500);
+</script>
+</body>
+</html>
