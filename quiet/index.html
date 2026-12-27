@@ -102,12 +102,31 @@ SITES.forEach((s, i) => {
 function showSetup() { $('setup').hidden = false; $('setup').scrollIntoView({ behavior: 'smooth' }); }
 
 // Without the filter these links would open the ordinary sites, so they stay locked.
-$('sites').addEventListener('click', (e) => { if (e.target.closest('a') && !active()) { e.preventDefault(); showSetup(); } });
+$('sites').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  e.preventDefault();
+  if (!active()) return showSetup();
+  openInSafari(a.href, a);
+});
+
+// iOS hands a tapped link to the installed app. A page change that is no longer tied to
+// the tap stays in Safari, and Safari forgets the tap after one second.
+let pending;
+function openInSafari(url, el) {
+  clearTimeout(pending);
+  document.querySelectorAll('[data-label]').forEach(reset);
+  el.dataset.label = el.textContent;
+  el.textContent = 'Opening…';
+  pending = setTimeout(() => { location.href = url; }, 1100);
+}
+function reset(el) { el.textContent = el.dataset.label; delete el.dataset.label; }
+addEventListener('pageshow', () => document.querySelectorAll('[data-label]').forEach(reset));
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
   if (!active()) return showSetup();
   const site = SITES[new FormData(e.target).get('site')];
-  location.href = site.search + encodeURIComponent($('q').value.trim());
+  openInSafari(site.search + encodeURIComponent($('q').value.trim()), e.target.querySelector('button'));
 });
 
 function check() {
