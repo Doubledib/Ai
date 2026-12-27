@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Quiet
 // @description  Social media without the algorithm: following-only feeds, no reels, no shorts, no suggestions.
-// @version      1.1.0
+// @version      1.2.0
 // @author       Adib
 // @match        *://*.instagram.com/*
 // @match        *://*.youtube.com/*
@@ -38,7 +38,7 @@
     hideComments: false,        // YouTube: hide comments too
   };
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const root = document.documentElement;
   const host = location.hostname.replace(/^(www|m|mobile|old|web)\./, '');
 
@@ -88,7 +88,7 @@
         [(p) => /^\/[^/]+\/reels\/?$/.test(p), (p) => p.replace(/reels\/?$/, '')],
       ],
       reel: (p) => (p.match(/^\/(?:[^/]+\/)?reels?\/([\w-]+)/) || [])[1],
-      dialogReels: (p) => p.startsWith('/direct/'),
+      overlayReels: (p) => p.startsWith('/direct/'), // reels that open on top of a chat
       feed: {
         on: (p) => p === '/' && !storiesView(),
         posts: 'article',
@@ -242,6 +242,8 @@
     ${feedSel ? feedSel + '{ display: none !important; }' : ''}
     html[data-quiet-wait] ${site.feed ? site.feed.posts.split(',')[0] : 'quiet-none'} { display: none !important; }
     [data-quiet="hide"] { display: none !important; }
+    [data-quiet-blank], [data-quiet-blank] * { visibility: hidden !important; }
+    html[data-quiet-viewer] [aria-label*="next reel" i], html[data-quiet-viewer] [aria-label*="previous reel" i] { display: none !important; }
     #quiet-closed { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; gap: 16px;
       padding: 32px; text-align: center; background: #e9edf0; color: #17242d; font: 500 19px/1.4 -apple-system, system-ui, sans-serif; }
     #quiet-closed a { color: inherit; }
@@ -281,32 +283,127 @@
   }
 
   // ───────── One video at a time ─────────
-  let lock = null; // { id, url, video }
+  // While a reel fills the screen, vertical swipes do nothing, whatever the page is built from.
+  let lock = null; // { id, url, video, pins }
 
-  function keepOneVideo(scope) {
-    const vids = [...scope.querySelectorAll('video')].filter((v) => !v.closest('[data-quiet="hide"]'));
-    if (!vids.length) return;
-    if (!lock) lock = { id: null, url: null, video: null };
-    if (!lock.video || !lock.video.isConnected) lock.video = vids[0];
+  const area = (v) => {
+    const b = v.getBoundingClientRect();
+    return Math.max(0, Math.min(b.bottom, innerHeight) - Math.max(b.top, 0)) *
+      Math.max(0, Math.min(b.right, innerWidth) - Math.max(b.left, 0));
+  };
+  const fillsScreen = (v) => {
+    const b = v.getBoundingClientRect();
+    return b.height >= innerHeight * 0.55 && (b.width >= innerWidth * 0.7 || innerWidth > 700);
+  };
+
+  function unlock() {
+    lock = null;
+    root.removeAttribute('data-quiet-viewer');
+    document.querySelectorAll('[data-quiet-blank]').forEach((el) => el.removeAttribute('data-quiet-blank'));
+  }
+
+  // The reel being watched is the one covering most of the screen when it opens.
+  function watchOne(vids) {
+    if (!lock) lock = { id: null, url: null, video: null, pins: null };
+    root.setAttribute('data-quiet-viewer', '');
+    // Until the first touch the page may still be moving the reel into place, so keep checking.
+    if (!lock.pins || !lock.video || !lock.video.isConnected) {
+      document.querySelectorAll('[data-quiet-blank]').forEach((el) => el.removeAttribute('data-quiet-blank'));
+      lock.video = vids.filter((v) => area(v) > 0).sort((a, b) => area(b) - area(a))[0] || null;
+    }
     const keep = lock.video;
+    if (!keep) return;
     const top = keep.getBoundingClientRect().top;
     for (const v of vids) {
       // Side-by-side videos are a carousel in the same post, so those stay.
-      if (v === keep || Math.abs(v.getBoundingClientRect().top - top) < 100) continue;
+      if (v === keep || v.contains(keep) || !fillsScreen(v)) continue;
+      if (Math.abs(v.getBoundingClientRect().top - top) < 100) continue;
       let branch = v;
       while (branch.parentElement && !branch.parentElement.contains(keep)) branch = branch.parentElement;
-      branch.setAttribute('data-quiet', 'hide');
+      branch.setAttribute('data-quiet-blank', '');
       v.muted = true;
       v.pause();
     }
-    // Freeze the swipe-to-next container, including slides that have not loaded yet.
-    for (let el = keep.parentElement; el && el !== document.body; el = el.parentElement) {
+    for (let el = keep; el; el = el.parentElement) el.removeAttribute('data-quiet-blank');
+  }
+
+  function updateViewer(at) {
+    if (at.id) {
+      if (/\/comments\/?$/.test(at.path)) { root.removeAttribute('data-quiet-viewer'); return; }
+      watchOne([...document.querySelectorAll('video')]);
+    } else if (site.overlayReels && site.overlayReels(at.path)) {
+      const vids = [...document.querySelectorAll('video')].filter(fillsScreen);
+      if (vids.some((v) => area(v) > 0)) watchOne(vids); else unlock();
+    } else if (lock) unlock();
+  }
+
+  const viewing = () => !!lock && root.hasAttribute('data-quiet-viewer');
+
+  // Comments, share sheets and text boxes still scroll: anything scrollable that holds no video.
+  function scrollsOnItsOwn(target) {
+    let el = target instanceof Element ? target : target && target.parentElement;
+    for (; el && el !== document.body && el !== root; el = el.parentElement) {
+      if (el.querySelector('video') || el.tagName === 'VIDEO') return false;
+      if (el.getAttribute('role') === 'dialog' || el.tagName === 'TEXTAREA') return true;
       const cs = getComputedStyle(el);
-      if (cs.scrollSnapType && cs.scrollSnapType !== 'none' && !cs.scrollSnapType.startsWith('x') &&
-          /auto|scroll/.test(cs.overflowY) && el.clientHeight > innerHeight * 0.5) {
-        el.style.setProperty('overflow-y', 'hidden', 'important');
-      }
+      if (/auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 4 && !/^(y|both)/.test(cs.scrollSnapType)) return true;
     }
+    return false;
+  }
+
+  function holdPosition() {
+    if (!lock || lock.pins || !lock.video) return;
+    lock.pins = new Map();
+    for (let el = lock.video.parentElement; el; el = el.parentElement) lock.pins.set(el, el.scrollTop);
+  }
+
+  if (site.reel) {
+    const opts = { capture: true, passive: false };
+    let from = null; // { x, y, block }
+    const stop = (e) => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
+
+    addEventListener('touchstart', (e) => {
+      safeSweep(); // a reel may have opened a moment ago
+      from = null;
+      if (!viewing() || e.touches.length !== 1) return;
+      holdPosition();
+      if (scrollsOnItsOwn(e.target)) return;
+      from = { x: e.touches[0].clientX, y: e.touches[0].clientY, block: null };
+    }, opts);
+
+    addEventListener('touchmove', (e) => {
+      if (!from || !viewing()) return;
+      if (from.block === null) {
+        const dx = Math.abs(e.touches[0].clientX - from.x), dy = Math.abs(e.touches[0].clientY - from.y);
+        if (dx + dy === 0) return;
+        from.block = dx < dy * 1.5; // clearly sideways moves stay: carousels, the seek bar
+      }
+      if (from.block) stop(e);
+    }, opts);
+
+    addEventListener('pointermove', (e) => {
+      if (from && from.block && e.pointerType === 'touch' && viewing()) e.stopImmediatePropagation();
+    }, opts);
+
+    // After a blocked swipe, the page never hears that a swipe finished.
+    addEventListener('touchend', (e) => { if (from && from.block) stop(e); from = null; }, opts);
+
+    addEventListener('wheel', (e) => {
+      if (viewing() && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !scrollsOnItsOwn(e.target)) { holdPosition(); stop(e); }
+    }, opts);
+
+    addEventListener('keydown', (e) => {
+      if (viewing() && /^(ArrowUp|ArrowDown|PageUp|PageDown)$/.test(e.key) && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) stop(e);
+    }, opts);
+
+    // Backstop: if something still scrolls the viewer, put it back.
+    addEventListener('scroll', (e) => {
+      if (!viewing() || !lock.pins) return;
+      const el = e.target === document ? document.scrollingElement : e.target;
+      const at = lock.pins.get(el);
+      if (at !== undefined && Math.abs(el.scrollTop - at) > 2) el.scrollTo({ top: at, left: el.scrollLeft, behavior: 'instant' });
+    }, opts);
+    addEventListener('resize', () => { if (lock) lock.pins = null; });
   }
 
   // ───────── Instagram "Suggested for you" people rows ─────────
@@ -394,9 +491,9 @@
 
     const id = site.reel && site.reel(path);
     if (id) {
-      if (!lock || !lock.id) lock = { id, url: location.href, video: null };
+      if (!lock || !lock.id) { unlock(); lock = { id, url: location.href, video: null, pins: null }; }
       else if (lock.id !== id) { go(lock.url); return null; } // swiped on to another one
-    } else if (lock && lock.id) lock = null;
+    } else if (lock && lock.id) unlock();
 
     root.setAttribute('data-quiet-path', path);
     root.toggleAttribute('data-quiet-reel', !!id);
@@ -419,11 +516,7 @@
       }
     } else root.removeAttribute('data-quiet-wait');
 
-    if (at.id) keepOneVideo(document);
-    else if (site.dialogReels && site.dialogReels(at.path)) {
-      const dialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector('video'));
-      if (dialog) keepOneVideo(dialog); else lock = null;
-    }
+    if (site.reel) updateViewer(at);
     if (site.extra) site.extra(at.path);
   }
 
